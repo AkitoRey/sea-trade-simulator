@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -58,3 +59,8 @@ public:
     int GetInventoryNumber() const;
     std::shared_ptr<Port> GetHomePort() const;
 };
+
+// Вывод судна в поток (ЛР 6). Оператор не может быть виртуальным, поэтому он поручает
+// работу виртуальному Describe(): через BaseShip& печатается описание настоящего типа.
+// Друг не нужен: Describe() открытый.
+std::ostream& operator<<(std::ostream& out, const BaseShip& ship);

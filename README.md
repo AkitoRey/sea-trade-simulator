@@ -57,7 +57,7 @@ Sea Trade Simulator — консольный игровой симулятор, 
 
 ## Технологии
 
-- C++17
+- C++20 (концепты, `<=>`; флаг `-std=c++20` / `/std:c++20`)
 - CMake 3.20+
 - стандартная библиотека C++
 
@@ -66,46 +66,43 @@ Sea Trade Simulator — консольный игровой симулятор, 
 ```text
 sea-trade-simulator/
 ├── include/
-│   ├── base_ship.hpp
-│   ├── crew_member.hpp
-│   ├── galleon.hpp
-│   ├── navy_frigate.hpp
-│   ├── port.hpp
-│   ├── trade_sloop.hpp
-│   └── trading_company.hpp
-├── src/
-│   ├── base_ship.cpp
-│   ├── crew_member.cpp
-│   ├── galleon.cpp
-│   ├── main.cpp
-│   ├── navy_frigate.cpp
-│   ├── port.cpp
-│   ├── trade_sloop.cpp
-│   └── trading_company.cpp
+│   ├── BaseShip.h  TradeSloop.h  NavyFrigate.h  Galleon.h   — иерархия судов (ЛР 4)
+│   ├── IArmed.h  CoastalBattery.h  Captain.h  Exceptions.h  — ЛР 5
+│   ├── Gold.h  Concepts.h  Statistics.h  Fleet.h            — ЛР 6 (статический полиморфизм)
+│   └── Port.h  Operations.h  VoyageLog.h  Game.h  Ui.h  ...
+├── src/            — реализации и демонстрация (Demo.cpp)
 ├── CMakeLists.txt
-├── .gitignore
+├── lab06.sln / lab06.vcxproj   — проект Visual Studio 2022
 └── README.md
 ```
 
 ## Сборка и запуск
 
-### Вариант 1: CMake из терминала
+Нужен компилятор с поддержкой C++20: g++ 10+, clang 12+ или MSVC 19.29+ (Visual Studio 2019 16.11 и новее).
+
+### Вариант 1: g++ без CMake
 
 Из корневой папки проекта:
 
 ```bash
-cmake -S . -B build
-cmake --build build
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Iinclude src/*.cpp -o lab06
+./lab06 --demo     # демонстрация заданий ЛР 6
+./lab06            # игра
 ```
 
-После успешной сборки запускается исполняемый файл `sea_trade_simulator`.
+### Вариант 2: CMake
 
-### Вариант 2: Visual Studio
+```bash
+cmake -S . -B build
+cmake --build build
+./build/lab06 --demo
+```
 
-1. Открыть папку проекта в Visual Studio.
-2. Дождаться конфигурации CMake.
-3. Выбрать конфигурацию `x64-Debug` или другую доступную конфигурацию.
-4. Запустить проект `sea_trade_simulator`.
+### Вариант 3: Visual Studio 2022
+
+Открыть `lab06.sln` (стандарт C++20 уже выставлен: Свойства проекта → C/C++ → Language → C++ Language Standard = ISO C++20),
+собрать Debug|x64 и запустить. Ключ `--demo` задаётся в Свойства → Debugging → Command Arguments.
+Из командной строки разработчика: `cl /std:c++20 /EHsc /utf-8 /Iinclude src\*.cpp /Fe:lab06.exe`.
 
 ## Лабораторная работа №2
 
@@ -136,6 +133,32 @@ cmake --build build
 и без него, `std::string` (конкатенация, `find`, `substr`, сравнение), `this`,
 статический счётчик инвентарных номеров.
 
+## Лабораторная работа №5
+
+Тема: **«Полиморфизм»**. Ветка Git: `lab-05-cpp` (часть 1, C++).
+
+Интерфейс `IArmed`, множественное наследование (`NavyFrigate`, `Galleon`, `CoastalBattery`),
+раннее и позднее связывание, `dynamic_cast`, объект поведения `Captain` / `IStormTactic`,
+иерархия исключений `SeaTradeError`, RAII-журнал `VoyageLog`.
+
+## Лабораторная работа №6
+
+Тема: **«Статический полиморфизм»**. Ветка Git: `lab-06-cpp` (часть 1, C++20).
+
+- **Перегрузка:** `Fleet<T>::Find(std::string_view)` и `Find(int)` (поиск по названию и по инвентарному номеру),
+  `Salute(const BaseShip&)` и `Salute(const NavyFrigate&)` (версия выбирается по типу ссылки, в отличие от `override`).
+- **Операторы:** класс `Gold` (денежная сумма): `+`, `-`, `*`, `+=`, `-=`, `*=`, `==` и `<=>` (`= default`, согласованы между собой).
+- **Дружественные функции:** `friend operator<<` для `Gold`; `operator<<` для иерархии `BaseShip` печатает
+  описание настоящего типа через виртуальный `Describe()` (друг там не нужен).
+- **Шаблонные функции:** `FillPercent<Numeric T>` и `Sum<Summable T>`; концепты — в `Concepts.h`.
+- **Шаблонный класс:** `Fleet<T> requires std::derived_from<T, BaseShip>`; шаблонный метод `TakeAll<U>`,
+  метод `TotalFirepower()` доступен только при `std::derived_from<T, IArmed>`. Используется с `TradeSloop`,
+  `NavyFrigate`, `Galleon` и `BaseShip`.
+
+Все шаблоны целиком лежат в заголовочных файлах; `new` и `delete` в коде ЛР 6 нет.
+Строки с недопустимыми типами закомментированы в `src/Demo.cpp` (раздел 4 и 5): раскомментируйте любую,
+чтобы увидеть ошибку компилятора.
+
 ## Статус проекта
 
 - [x] Создан репозиторий и базовая структура проекта
@@ -146,7 +169,10 @@ cmake --build build
 - [x] Добавлена демонстрация работы с динамической памятью
 - [x] Добавлена демонстрационная программа для лабораторной работы №2
 - [x] Лабораторная работа №4, часть 1: иерархия судов (C++)
-- [ ] Лабораторная работа №4, часть 2: перенос иерархии на C#
+- [x] Лабораторная работа №4, часть 2: перенос иерархии на C#
+- [x] Лабораторная работа №5, часть 1: полиморфизм (C++)
+- [x] Лабораторная работа №6, часть 1: статический полиморфизм (C++20)
+- [ ] Лабораторная работа №6, часть 2: перенос на C#
 - [ ] Реализована полная игровая логика курсового проекта
 - [ ] Добавлены тесты
 

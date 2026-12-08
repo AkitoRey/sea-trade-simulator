@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -27,3 +28,10 @@ int LoadAcrossFleet(std::vector<std::unique_ptr<BaseShip>>& fleet, int tons);
 
 // Продажа в порту. Перехватывает ForbiddenGoodsError: груз остаётся на борту.
 bool SellAtPort(const Port& port, const CargoLot& lot);
+
+class NavyFrigate;
+
+// Перегрузка (ЛР 6): две функции с одним именем, версию выбирает компилятор по СТАТИЧЕСКОМУ
+// типу аргумента. В отличие от override (ЛР 5), настоящий тип объекта здесь не учитывается.
+std::string Salute(const BaseShip& ship);
+std::string Salute(const NavyFrigate& frigate);

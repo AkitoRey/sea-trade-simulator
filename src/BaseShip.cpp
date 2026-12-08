@@ -1,6 +1,7 @@
 #include "BaseShip.h"
 
 #include <iostream>
+#include <ostream>
 #include <stdexcept>
 #include <utility>
 
@@ -130,3 +131,8 @@ int BaseShip::GetCurrentCargo() const { return currentCargo_; }
 int BaseShip::GetFreeCapacity() const { return cargoCapacity_ - currentCargo_; }
 int BaseShip::GetInventoryNumber() const { return inventoryNumber_; }
 std::shared_ptr<Port> BaseShip::GetHomePort() const { return homePort_; }
+
+std::ostream& operator<<(std::ostream& out, const BaseShip& ship)
+{
+    return out << ship.Describe();   // позднее связывание внутри статически выбранного оператора
+}

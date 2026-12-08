@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "Exceptions.h"
+#include "NavyFrigate.h"
 #include "VoyageLog.h"
 
 void Volley(IArmed& weapon, std::string_view target)
@@ -88,4 +89,15 @@ bool SellAtPort(const Port& port, const CargoLot& lot)
         std::cout << "  " << error.what() << " — груз остаётся на борту, ищем другой порт\n";
         return false;
     }
+}
+
+std::string Salute(const BaseShip& ship)
+{
+    return "«" + ship.GetName() + "» приветствует порт флажным сигналом";
+}
+
+std::string Salute(const NavyFrigate& frigate)
+{
+    return "«" + frigate.GetName() + "» приветствует порт орудийным салютом, мощность залпа "
+           + std::to_string(frigate.GetFirepower());
 }

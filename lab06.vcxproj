@@ -8,9 +8,9 @@
     <VCProjectVersion>17.0</VCProjectVersion>
     <ProjectGuid>{6F1D2C3A-5B7E-4A8D-9C10-2E4F6A8B0C12}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
-    <RootNamespace>lab05</RootNamespace>
+    <RootNamespace>lab06</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
-    <ProjectName>lab05</ProjectName>
+    <ProjectName>lab06</ProjectName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -40,7 +40,7 @@
       <SDLCheck>false</SDLCheck>
       <Optimization>Disabled</Optimization>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp17</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>_CONSOLE;_CRT_SECURE_NO_WARNINGS;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -56,7 +56,7 @@
       <SDLCheck>false</SDLCheck>
       <Optimization>MaxSpeed</Optimization>
       <ConformanceMode>true</ConformanceMode>
-      <LanguageStandard>stdcpp17</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>_CONSOLE;_CRT_SECURE_NO_WARNINGS;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -84,9 +84,12 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\BaseShip.h" />
+    <ClInclude Include="include\Concepts.h" />
     <ClInclude Include="include\Captain.h" />
     <ClInclude Include="include\CoastalBattery.h" />
     <ClInclude Include="include\Exceptions.h" />
+    <ClInclude Include="include\Fleet.h" />
+    <ClInclude Include="include\Gold.h" />
     <ClInclude Include="include\Galleon.h" />
     <ClInclude Include="include\Game.h" />
     <ClInclude Include="include\IArmed.h" />
@@ -94,6 +97,7 @@
     <ClInclude Include="include\NavyFrigate.h" />
     <ClInclude Include="include\Operations.h" />
     <ClInclude Include="include\Port.h" />
+    <ClInclude Include="include\Statistics.h" />
     <ClInclude Include="include\StormTactics.h" />
     <ClInclude Include="include\TradeSloop.h" />
     <ClInclude Include="include\Ui.h" />

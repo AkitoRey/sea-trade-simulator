@@ -1,16 +1,16 @@
+#include <compare>
 #include <iostream>
 #include <memory>
-#include <stdexcept>
-#include <typeinfo>
+#include <string>
+#include <utility>
 #include <vector>
 
-#include "Captain.h"
-#include "CoastalBattery.h"
-#include "Exceptions.h"
+#include "Fleet.h"
 #include "Galleon.h"
+#include "Gold.h"
 #include "NavyFrigate.h"
 #include "Operations.h"
-#include "StormTactics.h"
+#include "Statistics.h"
 #include "TradeSloop.h"
 
 namespace
@@ -19,207 +19,188 @@ namespace
     {
         std::cout << "\n=== " << title << " ===\n";
     }
+
+    const char* Order(const Gold& left, const Gold& right)
+    {
+        const std::strong_ordering order = left <=> right;
+        if (std::is_lt(order))
+        {
+            return "меньше";
+        }
+        return std::is_gt(order) ? "больше" : "равно";
+    }
 }
 
+// Демонстрация заданий ЛР 6: статический полиморфизм (выбор версии при компиляции).
 int RunDemo()
 {
+    std::cout << std::boolalpha;
     const auto port = std::make_shared<Port>("Барнаул");
-    const auto strictPort = std::make_shared<Port>("Бийск", true);   // контрабанда запрещена
 
-    std::vector<std::unique_ptr<BaseShip>> fleet;
-    fleet.push_back(std::make_unique<TradeSloop>("Ласточка", 40, port));
-    fleet.push_back(std::make_unique<NavyFrigate>("Стерегущий", 80, port, 2));
-    fleet.push_back(std::make_unique<Galleon>("Громовержец", 200, port));
+    Fleet<TradeSloop> sloops{ "Шлюпы" };
+    sloops.Add(std::make_unique<TradeSloop>("Ласточка", 40, port));
+    sloops.Add(std::make_unique<TradeSloop>("Чайка", 30, port));
 
-    // ---------------------------------------------------------------
-    Section("1. Интерфейс IArmed: функция не знает конкретных классов");
-    {
-        // Одна и та же функция работает с фрегатом, галеоном и береговой батареей.
-        auto& frigate = dynamic_cast<NavyFrigate&>(*fleet[1]);
-        auto& galleon = dynamic_cast<Galleon&>(*fleet[2]);
-        CoastalBattery battery{ "Старый форт", 6, 3 };
+    Fleet<NavyFrigate> frigates{ "Фрегаты" };
+    frigates.Add(std::make_unique<NavyFrigate>("Стерегущий", 80, port, 2));
+    frigates.Add(std::make_unique<NavyFrigate>("Дозорный", 90, port, 4));
 
-        RepelPirates(frigate, 40);
-        RepelPirates(galleon, 100);
-        RepelPirates(battery, 25);
-    }
+    Fleet<Galleon> galleons{ "Галеоны" };
+    galleons.Add(std::make_unique<Galleon>("Громовержец", 200, port));
+
+    sloops[0].LoadCargo(30);
+    frigates[0].LoadCargo(50);
+    galleons[0].LoadCargo(150);
 
     // ---------------------------------------------------------------
-    Section("2. Множественное наследование: BaseShip + IArmed");
+    Section("1. Перегрузка функций и методов");
     {
-        Galleon galleon{ "Левиафан", 300, port };
-        const BaseShip& asShip = galleon;   // как судно
-        const IArmed& asArmed = galleon;    // как вооружённая единица
-        std::cout << "  как BaseShip: " << asShip.Describe() << "\n";
-        std::cout << "  как IArmed:   " << asArmed.GetUnitName() << ", мощность "
-                  << asArmed.GetFirepower() << "\n";
-        std::cout << "  адреса баз различаются (два подобъекта в одном объекте): "
-                  << (static_cast<const void*>(&asShip) != static_cast<const void*>(&asArmed)
-                          ? "да" : "нет")
-                  << "\n";
-    }
+        // Fleet::Find: одно имя, два параметра. Какая версия — решил компилятор по типу аргумента.
+        const NavyFrigate* byName = frigates.Find("Дозорный");   // версия со строкой
+        const int number = frigates[1].GetInventoryNumber();
+        const NavyFrigate* byNumber = frigates.Find(number);     // версия с числом
+        std::cout << "  Find(\"Дозорный\") -> " << (byName ? byName->GetName() : "не найдено") << "\n";
+        std::cout << "  Find(" << number << ")      -> "
+                  << (byNumber ? byNumber->GetName() : "не найдено") << "\n";
+        std::cout << "  Find(\"Призрак\")  -> "
+                  << (frigates.Find("Призрак") ? "найдено" : "не найдено") << "\n";
+        std::cout << "  найдено одно и то же судно: " << (byName == byNumber) << "\n";
 
-    // ---------------------------------------------------------------
-    Section("3. Раннее и позднее связывание");
-    for (const auto& ship : fleet)
-    {
-        BaseShip& base = *ship;   // статический тип — BaseShip, динамический — наследник
-        std::cout << "  GetKind()  (не виртуальный, раннее): " << base.GetKind() << "\n";
-        std::cout << "  Describe() (виртуальный, позднее):   " << base.Describe() << "\n";
-    }
-    {
-        const auto& sloop = dynamic_cast<const TradeSloop&>(*fleet[0]);
-        std::cout << "  Та же «Ласточка» через ссылку на TradeSloop: GetKind() = "
-                  << sloop.GetKind() << "\n";
+        // Перегрузка и переопределение (ЛР 5): перегрузка выбирается по ТИПУ ССЫЛКИ,
+        // переопределение (override) — по настоящему типу объекта.
+        const NavyFrigate& asFrigate = frigates[0];
+        const BaseShip& asShip = frigates[0];   // тот же самый объект
+        std::cout << "  Salute(NavyFrigate&): " << Salute(asFrigate) << "\n";
+        std::cout << "  Salute(BaseShip&):    " << Salute(asShip)
+                  << "   <- перегрузка: версия по типу ссылки\n";
+        std::cout << "  Describe() через BaseShip&: " << asShip.Describe()
+                  << "   <- override: версия по настоящему типу\n";
     }
 
     // ---------------------------------------------------------------
-    Section("4. dynamic_cast: воевать может только то, что реализует IArmed");
-    for (const auto& ship : fleet)
+    Section("2. Перегрузка операторов: класс Gold");
     {
-        MeetPirates(*ship, 40);
-    }
-    try
-    {
-        // Приведение ссылки к интерфейсу, который судно не реализует, бросает bad_cast.
-        auto& armed = dynamic_cast<IArmed&>(*fleet[0]);
-        armed.Fire("цель");
-    }
-    catch (const std::bad_cast&)
-    {
-        std::cout << "  «" << fleet[0]->GetName() << "» не реализует IArmed: bad_cast\n";
-    }
+        const Gold pricePerTon{ 25 };
+        const Gold harbourFee{ 50 };
+        const int tons = galleons[0].GetCurrentCargo();
 
-    // ---------------------------------------------------------------
-    Section("5. Конфигурирование: тактика капитана в шторм");
-    {
-        BaseShip& galleon = *fleet[2];
-        BaseShip& sloop = *fleet[0];
-        galleon.LoadCargo(100);
-        sloop.LoadCargo(30);
+        Gold total = pricePerTon * tons + harbourFee;   // * и + : новые объекты
+        std::cout << "  " << tons << " т по " << pricePerTon << " + сбор " << harbourFee
+                  << " = " << total << "\n";
+        total += Gold{ 100 };                           // += : меняет сам объект
+        std::cout << "  после += 100 зол.:   " << total << "\n";
+        total *= 2;                                     // *= : меняет сам объект
+        std::cout << "  после *= 2:          " << total << "\n";
+        std::cout << "  3 * pricePerTon =    " << 3 * pricePerTon
+                  << ",  pricePerTon * 3 = " << pricePerTon * 3 << "\n";
+        std::cout << "  total - harbourFee = " << total - harbourFee << "\n";
 
-        // Один и тот же шторм, один и тот же груз — меняется только объект поведения.
-        const auto reload = [](BaseShip& ship, int tons)
+        const Gold fine{ 40 };
+        const Gold deposit{ 200 };
+        std::cout << "  fine == Gold{40}: " << (fine == Gold{ 40 })
+                  << ",  fine != deposit: " << (fine != deposit) << "\n";
+        std::cout << "  fine < deposit:   " << (fine < deposit)
+                  << ",  fine >= deposit: " << (fine >= deposit) << "\n";
+
+        // == и <=> согласованы: «равно» по <=> означает true по ==, и наоборот.
+        const std::vector<std::pair<Gold, Gold>> pairs{
+            { Gold{ 10 }, Gold{ 10 } }, { Gold{ 10 }, Gold{ 20 } }, { Gold{ 30 }, Gold{ 20 } } };
+        for (const auto& [left, right] : pairs)
         {
-            ship.UnloadCargo(ship.GetCurrentCargo());
-            ship.LoadCargo(tons);
-        };
-
-        // Статическое конфигурирование: тактика задана при создании капитана.
-        Captain captain{ "Беринг", std::make_unique<PushOnTactic>() };
-        std::cout << "  Шлюп «" << sloop.GetName() << "», груз " << sloop.GetCurrentCargo() << " т\n";
-        captain.FaceStorm(sloop, 7);
-
-        // Динамическое конфигурирование: тот же капитан получает другой объект поведения.
-        reload(sloop, 30);
-        captain.SetTactic(std::make_unique<ChangeRouteTactic>());
-        captain.FaceStorm(sloop, 7);
-
-        reload(sloop, 30);
-        captain.SetTactic(std::make_unique<WaitOutTactic>());
-        captain.FaceStorm(sloop, 7);
-
-        std::cout << "  Галеон «" << galleon.GetName() << "» (осадка " << galleon.GetDraft()
-                  << ") в том же шторме, тактика «напролом»:\n";
-        captain.SetTactic(std::make_unique<PushOnTactic>());
-        captain.FaceStorm(galleon, 7);
-
-        galleon.UnloadCargo(galleon.GetCurrentCargo());
-        sloop.UnloadCargo(sloop.GetCurrentCargo());
-    }
-
-    // ---------------------------------------------------------------
-    Section("6. Исключения");
-
-    std::cout << "-- 6.1. Переполнение трюма: создаёт BaseShip::LoadCargo, ловит LoadAcrossFleet --\n";
-    {
-        const int left = LoadAcrossFleet(fleet, 300);
-        std::cout << "  не поместилось: " << left << " т\n";
-        for (const auto& ship : fleet)
-        {
-            std::cout << "  " << ship->Describe() << "\n";
+            std::cout << "  " << left << " и " << right << ": " << Order(left, right)
+                      << ", == даёт " << (left == right) << "\n";
         }
-        for (const auto& ship : fleet)
-        {
-            ship->UnloadCargo(ship->GetCurrentCargo());
-        }
+        // Gold bad = 10;   // не скомпилируется: конструктор explicit
     }
 
-    std::cout << "-- 6.2. Строгая гарантия: после отказа состояние судна не изменилось --\n";
+    // ---------------------------------------------------------------
+    Section("3. Дружественный operator<<");
     {
-        BaseShip& sloop = *fleet[0];
-        sloop.LoadCargo(35);
+        // Для Gold: friend, потому что нужен закрытый coins_, а слева стоит поток.
+        const Gold reward{ 1250 };
+        std::cout << "  награда: " << reward << "\n";
+
+        // Для иерархии: через ссылку на абстрактный класс печатается настоящий тип.
+        const BaseShip& first = sloops[0];
+        const BaseShip& second = frigates[0];
+        const BaseShip& third = galleons[0];
+        std::cout << "  " << first << "\n";
+        std::cout << "  " << second << "\n";
+        std::cout << "  " << third << "\n";
+    }
+
+    // ---------------------------------------------------------------
+    Section("4. Шаблонная функция с концептом");
+    {
+        std::cout << "  FillPercent(int):    "
+                  << FillPercent(frigates[0].GetCurrentCargo(), frigates[0].GetCargoCapacity())
+                  << " %  (Стерегущий)\n";
+        std::cout << "  FillPercent(double): " << FillPercent(12.5, 50.0) << " %\n";
+        std::cout << "  FillPercent<double>(3, 12): " << FillPercent<double>(3, 12) << " %\n";
+
+        const std::vector<int> days{ 4, 6, 3 };
+        const std::vector<Gold> profits{ Gold{ 120 }, Gold{ 80 }, Gold{ 45 } };
+        std::cout << "  Sum(дни):  " << Sum(days) << "\n";
+        std::cout << "  Sum(золото): " << Sum(profits) << "\n";
+
         try
         {
-            sloop.LoadCargo(10);   // свободно только 5 т
+            std::cout << FillPercent(10, 0) << "\n";
         }
-        catch (const CargoCapacityExceeded& error)   // частный тип — первым
+        catch (const std::invalid_argument& error)
         {
-            std::cout << "  " << error.what() << "\n";
+            std::cout << "  вместимость 0: " << error.what() << "\n";
         }
-        catch (const SeaTradeError& error)           // затем общий для предметной области
-        {
-            std::cout << "  ошибка правил: " << error.what() << "\n";
-        }
-        catch (const std::exception& error)          // самый общий — последним
-        {
-            std::cout << "  ошибка: " << error.what() << "\n";
-        }
-        std::cout << "  груз после отказа: " << sloop.GetCurrentCargo() << " т (было 35)\n";
-        sloop.UnloadCargo(35);
-    }
 
-    std::cout << "-- 6.3. Запрещённый товар (правило 9) --\n";
-    {
-        const CargoLot rum{ "ром", 5, false };
-        const CargoLot smuggled{ "контрабандный шёлк", 3, true };
-        SellAtPort(*strictPort, rum);        // успешное действие
-        SellAtPort(*strictPort, smuggled);   // нарушение правила: исключение перехвачено внутри
-        SellAtPort(*port, smuggled);         // в этом порту запрета нет
-    }
-
-    std::cout << "-- 6.4. Боезапас и свёртка стека (иерархия исключений) --\n";
-    try
-    {
-        NavyFrigate frigate{ "Дозорный", 50, port, 1 };   // боезапас: один залп
-        Volley(frigate, "пират №1");                      // успешное действие
-        Volley(frigate, "пират №2");                      // боезапас кончился: OutOfAmmunition
-    }
-    catch (const OutOfAmmunition& error)
-    {
-        std::cout << "  " << error.what() << "\n";
-    }
-
-    std::cout << "-- 6.5. Ошибки программиста: std::logic_error --\n";
-    try
-    {
-        fleet[0]->LoadCargo(-5);
-    }
-    catch (const std::invalid_argument& error)
-    {
-        std::cout << "  invalid_argument: " << error.what() << "\n";
-    }
-    try
-    {
-        TradeSloop broken{ "", 10, port };
-    }
-    catch (const std::logic_error& error)   // invalid_argument — наследник logic_error
-    {
-        std::cout << "  logic_error при создании судна: " << error.what() << "\n";
-    }
-
-    std::cout << "-- 6.6. RAII: журнал закрывается и при исключении --\n";
-    try
-    {
-        LoadShipment(*fleet[0], 20);   // успешно: журнал закрылся при выходе из функции
-        LoadShipment(*fleet[0], 99);   // исключение: журнал закроется при свёртке стека
-    }
-    catch (const SeaTradeError& error)
-    {
-        std::cout << "  перехвачено выше: " << error.what() << "\n";
+        // Недопустимые типы: каждая из строк ниже не компилируется, ошибка — «constraints not satisfied».
+        // FillPercent(Gold{ 3 }, Gold{ 12 });                      // Gold — не Numeric
+        // FillPercent(std::string{ "3" }, std::string{ "12" });    // string — не Numeric
+        // FillPercent(true, false);                                // bool исключён из Numeric
+        // Sum(std::vector<Port>{});                                // Port не складывается
     }
 
     // ---------------------------------------------------------------
-    Section("Конец программы");
+    Section("5. Шаблонный класс Fleet<T>");
+    {
+        // Один шаблон, четыре разных типа.
+        std::cout << "  Fleet<TradeSloop>:   " << sloops.Size() << " суд., трюм "
+                  << sloops.TotalCargo() << "/" << sloops.TotalCapacity() << " т\n";
+        std::cout << "  Fleet<NavyFrigate>:  " << frigates.Size() << " суд., трюм "
+                  << frigates.TotalCargo() << "/" << frigates.TotalCapacity() << " т\n";
+        std::cout << "  Fleet<Galleon>:      " << galleons.Size() << " суд., трюм "
+                  << galleons.TotalCargo() << "/" << galleons.TotalCapacity() << " т\n";
+
+        // Тип элемента известен точно: GetKind() не виртуальный, но находит версию наследника.
+        std::cout << "  sloops[0].GetKind() = " << sloops[0].GetKind()
+                  << ",  frigates[0].GetKind() = " << frigates[0].GetKind() << "\n";
+        const BaseShip& asBase = frigates[0];
+        std::cout << "  тот же фрегат как BaseShip: GetKind() = " << asBase.GetKind() << "\n";
+
+        // Метод, который есть только у вооружённых: requires std::derived_from<T, IArmed>.
+        std::cout << "  огневая мощь фрегатов: " << frigates.TotalFirepower() << "\n";
+        std::cout << "  огневая мощь галеонов: " << galleons.TotalFirepower() << "\n";
+
+        // Шаблонный метод TakeAll<U>: свой параметр U, помимо T.
+        Fleet<BaseShip> all{ "Весь флот" };
+        all.TakeAll(sloops);      // U = TradeSloop
+        all.TakeAll(frigates);    // U = NavyFrigate
+        all.TakeAll(galleons);    // U = Galleon
+        std::cout << "  после TakeAll: в общем флоте " << all.Size() << " суд., в «Шлюпах» "
+                  << sloops.Size() << ", во «Фрегатах» " << frigates.Size() << "\n";
+        for (std::size_t i = 0; i < all.Size(); ++i)
+        {
+            std::cout << "    " << all[i] << "\n";
+        }
+        const BaseShip* found = all.Find("Громовержец");
+        std::cout << "  Find(\"Громовержец\") в общем флоте: " << (found ? found->GetName() : "нет") << "\n";
+
+        // Ограничения на тип — при компиляции. Каждая строка ниже не компилируется:
+        // Fleet<Port> ports{ "Порты" };            // Port не наследник BaseShip
+        // Fleet<int> numbers{ "Числа" };           // int не наследник BaseShip
+        // sloops.TakeAll(frigates);                // фрегат — не шлюп: derived_from<NavyFrigate, TradeSloop>
+        // (void)sloops.TotalFirepower();           // шлюп безоружен: derived_from<TradeSloop, IArmed>
+        // (void)all.TotalFirepower();              // BaseShip про оружие не знает
+    }
+
     return 0;
 }
