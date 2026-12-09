@@ -1,0 +1,17 @@
+<Project Sdk="Godot.NET.Sdk/4.3.0">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>SeaTrade</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
+  </PropertyGroup>
+
+  <!-- Логика игры берётся из консольного проекта ссылками (копий нет): модели судов, Captain, Fleet, Gold
+       и GameEngine. Консольный интерфейс (Program, Game, Ui, MemoryDemo) в Godot не нужен. -->
+  <ItemGroup>
+    <Compile Include="..\..\csharp\SeaTradeSimulator\*.cs"
+             Exclude="..\..\csharp\SeaTradeSimulator\Program.cs;..\..\csharp\SeaTradeSimulator\Game.cs;..\..\csharp\SeaTradeSimulator\Ui.cs;..\..\csharp\SeaTradeSimulator\MemoryDemo.cs"
+             LinkBase="Logic" />
+  </ItemGroup>
+</Project>
