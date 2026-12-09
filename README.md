@@ -82,3 +82,29 @@ dotnet run --project csharp/SeaTradeSimulator
 ```
 
 Если в консоли Windows вместо русских букв вопросительные знаки, выполните `chcp 65001`.
+
+## Лабораторная работа №6, часть 2 (C#)
+
+Ветка Git: `lab-06-csharp`. Тема: **«Статический полиморфизм»**, часть 1 (C++20) перенесена на C#.
+
+- **Перегрузка методов:** `Fleet<T>.Find(string)` и `Find(int)`; `Operations.Salute(BaseShip)` и `Salute(NavyFrigate)`
+  (версия выбирается по типу переменной, в отличие от `override`).
+- **Операторы:** структура `Gold` (денежная сумма): `+`, `-`, `*` (составные `+=`, `*=` компилятор строит сам),
+  `==` и `!=` поверх `Equals` и `GetHashCode`, `<`, `>`, `<=`, `>=` поверх `CompareTo`.
+- **Вывод и аналог `friend`:** `ToString()` у `Gold` и виртуальный `BaseShip.ToString()` (печатает `Describe()`
+  настоящего типа); вместо `friend` — `internal` (`Fleet<T>.Ships` виден всей сборке).
+- **Обобщённые методы:** `Statistics.FillPercent<T>` (`where T : INumber<T>`) и
+  `Statistics.Sum<T>` (`IAdditionOperators<T, T, T>`, `IAdditiveIdentity<T, T>`).
+- **Обобщённый класс:** `Fleet<T> where T : BaseShip`; обобщённый метод `TakeAll<U>() where U : T`;
+  метод расширения `TotalFirepower()` с ограничением `where T : BaseShip, IArmed`.
+
+Требуется .NET SDK 8.0 или новее (обобщённая математика появилась в .NET 7). Команды из корня репозитория:
+
+```
+dotnet build csharp/SeaTradeSimulator
+dotnet run --project csharp/SeaTradeSimulator -- --demo
+```
+
+Без `--demo` запускается игра. Если в консоли Windows вместо русских букв вопросительные знаки, выполните `chcp 65001`.
+Строки с недопустимыми типами закомментированы в `Program.cs` (разделы 4 и 5): раскомментируйте любую,
+чтобы увидеть ошибку компилятора.

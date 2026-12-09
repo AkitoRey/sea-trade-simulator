@@ -83,4 +83,8 @@ public abstract class BaseShip : IComparable<BaseShip>
     public override bool Equals(object? obj) => obj is BaseShip other && Name == other.Name;
 
     public override int GetHashCode() => Name.GetHashCode();
+
+    // ЛР 6: вывод судна через ссылку на BaseShip. ToString виртуальный, поэтому Console.WriteLine(ship)
+    // печатает описание настоящего типа объекта (в C++ для этого был operator<< поверх виртуального Describe()).
+    public override string ToString() => Describe();
 }

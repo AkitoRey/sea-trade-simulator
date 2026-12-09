@@ -110,4 +110,12 @@ public static class Operations
             Console.WriteLine($"  [касса: операция «{lot.GoodName}» в порту {port.Name} закрыта]");
         }
     }
+
+    // ЛР 6. Перегрузка: две версии с одним именем, версию выбирает КОМПИЛЯТОР по типу переменной
+    // (статический тип). В отличие от override (ЛР 5), настоящий тип объекта здесь не учитывается.
+    public static string Salute(BaseShip ship) =>
+        $"«{ship.Name}» приветствует порт флажным сигналом";
+
+    public static string Salute(NavyFrigate frigate) =>
+        $"«{frigate.Name}» приветствует порт орудийным салютом, мощность залпа {frigate.Firepower}";
 }
