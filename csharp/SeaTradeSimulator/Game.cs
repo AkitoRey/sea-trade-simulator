@@ -73,7 +73,7 @@ public class Game
             Console.WriteLine("    " + Ui.Sea + line + Ui.Reset);
         }
         Console.WriteLine($"\n    {Ui.Bold}{Ui.Amber}М О Р С К О Й   Т О Р Г О В Е Ц{Ui.Reset}");
-        Console.WriteLine($"    {Ui.Gray}лабораторная работа 5 · полиморфизм{Ui.Reset}\n");
+        Console.WriteLine($"    {Ui.Gray}лабораторная работа 7 · контейнеры и лямбды{Ui.Reset}\n");
     }
 
     private static void ShowRules()
