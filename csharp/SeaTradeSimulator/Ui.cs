@@ -94,6 +94,31 @@ public static class Ui
         return alignRight ? spaces + text : text + spaces;
     }
 
+    /// <summary>Разбивает длинный текст на строки не шире width (по словам).</summary>
+    public static List<string> Wrap(string text, int width)
+    {
+        var lines = new List<string>();
+        var current = new StringBuilder();
+        foreach (string word in text.Split(' '))
+        {
+            if (current.Length > 0 && current.Length + 1 + word.Length > width)
+            {
+                lines.Add(current.ToString());
+                current.Clear();
+            }
+            if (current.Length > 0)
+            {
+                current.Append(' ');
+            }
+            current.Append(word);
+        }
+        if (current.Length > 0)
+        {
+            lines.Add(current.ToString());
+        }
+        return lines;
+    }
+
     public static string Bar(int value, int max, int width, string color)
     {
         if (max <= 0)

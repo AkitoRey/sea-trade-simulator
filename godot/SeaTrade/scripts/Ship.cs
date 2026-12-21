@@ -1,39 +1,52 @@
 using Godot;
+using SeaTradeSimulator;
+using System.Collections.Generic;
 
 namespace SeaTrade;
 
 /// <summary>
-/// Парусник, нарисованный кодом (вид сверху, нос смотрит вдоль +X).
-/// Плывёт к точке, плавно поворачивает, оставляет кильватерный след.
-/// Позже сюда подключится BaseShip из логики игры.
+/// Парусник на карте. Плывёт по цепочке точек (морской маршрут), плавно поворачивает, оставляет кильватерный след.
+/// Внешний вид зависит от типа судна (ShipArt). Paused = true останавливает корабль (например, перед боем).
 /// </summary>
 public partial class Ship : Node2D
 {
 	public float MaxSpeed = 170f;
 	public float TurnRate = 1.8f;   // рад/с
-	public Vector2? Target { get; private set; }
+	public bool Paused;
 
-	private static readonly Vector2[] Hull =
-	{
-		new(48, 0), new(36, -9), new(22, -14), new(-8, -17), new(-30, -15),
-		new(-42, -9), new(-44, 0), new(-42, 9), new(-30, 15), new(-8, 17),
-		new(22, 14), new(36, 9),
-	};
+	private readonly List<Vector2> _path = new();
+	private int _index;
 
-	private static readonly Color HullColor = Color.FromHtml("6b3f1d");
-	private static readonly Color HullEdge = Color.FromHtml("3e2410");
-	private static readonly Color DeckColor = Color.FromHtml("b07c45");
-	private static readonly Color DeckLine = Color.FromHtml("8a5d2f");
-	private static readonly Color SailColor = Color.FromHtml("f4ecd6");
-	private static readonly Color SailEdge = Color.FromHtml("c9b88f");
-	private static readonly Color FlagColor = Color.FromHtml("c8322b");
+	/// <summary>Текущая точка маршрута; null, если путь пройден.</summary>
+	public Vector2? Target => _index < _path.Count ? _path[_index] : null;
 
+	private ShipArt.Look _look = ShipArt.For(ShipKind.Frigate);
 	private Wake _wake;
 	private float _speed;
 	private float _time;
 	private float _wakeTimer;
 	private float _sailAngle;
 	private readonly RandomNumberGenerator _rng = new();
+
+	public void SetKind(ShipKind kind)
+	{
+		_look = ShipArt.For(kind);
+		switch (kind)
+		{
+			case ShipKind.Sloop:
+				MaxSpeed = 210f;
+				TurnRate = 2.3f;
+				break;
+			case ShipKind.Frigate:
+				MaxSpeed = 180f;
+				TurnRate = 1.8f;
+				break;
+			default:
+				MaxSpeed = 150f;
+				TurnRate = 1.3f;
+				break;
+		}
+	}
 
 	public override void _Ready()
 	{
@@ -42,7 +55,13 @@ public partial class Ship : Node2D
 		_rng.Randomize();
 	}
 
-	public void SailTo(Vector2 worldPoint) => Target = worldPoint;
+	public void SailPath(IEnumerable<Vector2> points)
+	{
+		_path.Clear();
+		_path.AddRange(points);
+		_index = 0;
+		Paused = false;
+	}
 
 	public override void _Process(double delta)
 	{
@@ -54,22 +73,23 @@ public partial class Ship : Node2D
 
 		if (Target is Vector2 target)
 		{
+			bool last = _index == _path.Count - 1;
 			Vector2 to = target - GlobalPosition;
 			float dist = to.Length();
-			if (dist < 14f)
+			if (dist < (last ? 20f : 70f))
 			{
-				Target = null;
+				_index++;   // следующая точка маршрута (или конец пути)
 			}
-			else
+			else if (!Paused)
 			{
 				float diff = Mathf.Wrap(to.Angle() - Rotation, -Mathf.Pi, Mathf.Pi);
 				float maxTurn = TurnRate * dt;
 				Rotation += Mathf.Clamp(diff, -maxTurn, maxTurn);
 				turn = Mathf.Clamp(diff, -1f, 1f);
 
-				// на крутом повороте и у цели корабль замедляется
+				// на крутом повороте корабль замедляется, у пристани тормозит плавно
 				float turnFactor = Mathf.Clamp(1.2f - Mathf.Abs(diff) / Mathf.Pi, 0.25f, 1f);
-				float arriveFactor = Mathf.Clamp(dist / 90f, 0.3f, 1f);
+				float arriveFactor = last ? Mathf.Clamp(dist / 110f, 0.3f, 1f) : 1f;
 				wantedSpeed = MaxSpeed * turnFactor * arriveFactor;
 			}
 		}
@@ -89,7 +109,7 @@ public partial class Ship : Node2D
 		{
 			_wakeTimer = 0f;
 			Vector2 side = forward.Orthogonal() * _rng.RandfRange(-5f, 5f);
-			_wake.Add(GlobalPosition - forward * 40f + side);
+			_wake.Add(GlobalPosition - forward * 40f * _look.Len + side);
 		}
 
 		QueueRedraw();
@@ -98,81 +118,8 @@ public partial class Ship : Node2D
 	public override void _Draw()
 	{
 		float speedFrac = Mathf.Clamp(_speed / MaxSpeed, 0f, 1f);
-
-		// тень (солнце сверху-слева, поэтому смещение считается в мировых координатах)
+		// солнце сверху-слева: смещение тени считается в мировых координатах
 		Vector2 shadow = new Vector2(8f, 10f).Rotated(-Rotation);
-		DrawColoredPolygon(Offset(Hull, shadow), new Color(0f, 0.08f, 0.18f, 0.30f));
-
-		// корпус и палуба
-		DrawColoredPolygon(Hull, HullColor);
-		DrawPolyline(Closed(Hull), HullEdge, 2.5f, true);
-		DrawColoredPolygon(Scaled(Hull, 0.80f, 0.70f), DeckColor);
-		for (float x = -30f; x <= 26f; x += 8f)
-			DrawLine(new Vector2(x, -9f), new Vector2(x, 9f), DeckLine, 1f, true);
-
-		// бушприт
-		DrawLine(new Vector2(46f, 0f), new Vector2(62f, 0f), HullEdge, 3f, true);
-
-		// волна у носа
-		if (speedFrac > 0.1f)
-		{
-			Color foam = new Color(1f, 1f, 1f, 0.55f * speedFrac);
-			DrawLine(new Vector2(50f, 0f), new Vector2(30f, -20f), foam, 2f, true);
-			DrawLine(new Vector2(50f, 0f), new Vector2(30f, 20f), foam, 2f, true);
-		}
-
-		// паруса на трёх мачтах
-		float billow = 2f + 6f * speedFrac;
-		DrawSail(20f, 15f, billow, _sailAngle);
-		DrawSail(-1f, 17f, billow + 1f, _sailAngle);
-		DrawSail(-22f, 13f, billow, _sailAngle);
-
-		// флаг на корме
-		float wave = Mathf.Sin(_time * 8f) * 2f;
-		DrawColoredPolygon(new[]
-		{
-			new Vector2(-40f, 0f), new Vector2(-54f, -3f + wave), new Vector2(-52f, 3f + wave),
-		}, FlagColor);
-	}
-
-	private void DrawSail(float mastX, float halfWidth, float billow, float angle)
-	{
-		const int n = 10;
-		Vector2 pivot = new(mastX, 0f);
-		Vector2[] pts = new Vector2[n * 2];
-		for (int i = 0; i < n; i++)
-		{
-			float t = i / (float)(n - 1);
-			Vector2 front = new(mastX + billow * Mathf.Sin(Mathf.Pi * t), Mathf.Lerp(-halfWidth, halfWidth, t));
-			pts[i] = pivot + (front - pivot).Rotated(angle);
-			float tb = 1f - t;
-			Vector2 back = new(mastX - 4f, Mathf.Lerp(-halfWidth, halfWidth, tb));
-			pts[n + i] = pivot + (back - pivot).Rotated(angle);
-		}
-		DrawColoredPolygon(pts, SailColor);
-		DrawPolyline(pts[..n], SailEdge, 1.5f, true);
-		DrawCircle(pivot, 3f, HullEdge);
-	}
-
-	private static Vector2[] Offset(Vector2[] src, Vector2 by)
-	{
-		Vector2[] r = new Vector2[src.Length];
-		for (int i = 0; i < src.Length; i++) r[i] = src[i] + by;
-		return r;
-	}
-
-	private static Vector2[] Scaled(Vector2[] src, float sx, float sy)
-	{
-		Vector2[] r = new Vector2[src.Length];
-		for (int i = 0; i < src.Length; i++) r[i] = new Vector2(src[i].X * sx, src[i].Y * sy);
-		return r;
-	}
-
-	private static Vector2[] Closed(Vector2[] src)
-	{
-		Vector2[] r = new Vector2[src.Length + 1];
-		src.CopyTo(r, 0);
-		r[src.Length] = src[0];
-		return r;
+		ShipArt.Draw(this, _look, speedFrac, _time, _sailAngle, shadow);
 	}
 }
