@@ -14,167 +14,182 @@ if (!args.Contains("--demo"))
 
 static void Section(string title) => Console.WriteLine($"\n=== {title} ===");
 
-static string Order(Gold left, Gold right) =>
-    left.CompareTo(right) switch { < 0 => "меньше", > 0 => "больше", _ => "равно" };
+static string YesNo(bool value) => value ? "да" : "нет";
+
+// Обобщённых лямбд в C# нет, их заменяет обобщённый метод: одна печать для любых коллекций.
+static void PrintAll<T>(string label, IEnumerable<T> items) =>
+    Console.WriteLine($"  {label}: {string.Join("; ", items)}");
+
+// switch по типу record — аналог std::visit.
+static string Describe(Payment payment) => payment switch
+{
+    CashPayment cash => $"золотом, {cash.Amount}",
+    CargoPayment cargo => $"товаром: {cargo.GoodName}, {cargo.Tons} т",
+    LetterOfMarque letter => $"каперским патентом (выдал: {letter.Issuer})",
+    _ => throw new ArgumentOutOfRangeException(nameof(payment)),
+};
 
 var port = new Port("Барнаул");
 
-var sloops = new Fleet<TradeSloop>("Шлюпы");
-sloops.Add(new TradeSloop("Ласточка", 40, port));
-sloops.Add(new TradeSloop("Чайка", 30, port));
+// Тот же набор судов, что в части 1: List<BaseShip> внутри Fleet<BaseShip>.
+var fleet = new Fleet<BaseShip>("Флот компании");
+fleet.Add(new TradeSloop("Ласточка", 40, port));
+fleet.Add(new NavyFrigate("Стерегущий", 80, port, 2));
+fleet.Add(new Galleon("Громовержец", 200, port));
+fleet.Add(new TradeSloop("Чайка", 30, port));
+fleet.Add(new NavyFrigate("Дозорный", 90, port, 4));
 
-var frigates = new Fleet<NavyFrigate>("Фрегаты");
-frigates.Add(new NavyFrigate("Стерегущий", 80, port, 2));
-frigates.Add(new NavyFrigate("Дозорный", 90, port, 4));
+fleet[0].LoadCargo(30);
+fleet[1].LoadCargo(50);
+fleet[2].LoadCargo(150);
+fleet[4].LoadCargo(90);
 
-var galleons = new Fleet<Galleon>("Галеоны");
-galleons.Add(new Galleon("Громовержец", 200, port));
-
-sloops[0].LoadCargo(30);
-frigates[0].LoadCargo(50);
-galleons[0].LoadCargo(150);
-
-// ---------------------------------------------------------------
-Section("1. Перегрузка методов");
-{
-    // Fleet.Find: одно имя, два параметра. Какая версия — решил компилятор по типу аргумента.
-    NavyFrigate? byName = frigates.Find("Дозорный");                      // версия со строкой
-    int number = frigates[1].InventoryNumber;
-    NavyFrigate? byNumber = frigates.Find(number);                        // версия с числом
-    Console.WriteLine($"  Find(\"Дозорный\") -> {byName?.Name ?? "не найдено"}");
-    Console.WriteLine($"  Find({number})      -> {byNumber?.Name ?? "не найдено"}");
-    Console.WriteLine($"  Find(\"Призрак\")  -> {frigates.Find("Призрак")?.Name ?? "не найдено"}");
-    Console.WriteLine($"  найдено одно и то же судно: {object.ReferenceEquals(byName, byNumber)}");
-
-    // Перегрузка и переопределение (ЛР 5): перегрузка выбирается по ТИПУ ПЕРЕМЕННОЙ,
-    // переопределение (override) — по настоящему типу объекта.
-    NavyFrigate asFrigate = frigates[0];
-    BaseShip asShip = frigates[0];   // тот же самый объект
-    Console.WriteLine($"  Salute(NavyFrigate): {Operations.Salute(asFrigate)}");
-    Console.WriteLine($"  Salute(BaseShip):    {Operations.Salute(asShip)}   <- перегрузка: версия по типу переменной");
-    Console.WriteLine($"  Describe() через BaseShip: {asShip.Describe()}   <- override: версия по настоящему типу");
-}
+// Трюм по восьми товарам игры: массив фиксированного размера.
+int[] hold = new int[GameEngine.GoodsCount];
+(hold[0], hold[1], hold[3]) = (10, 25, 4);
 
 // ---------------------------------------------------------------
-Section("2. Перегрузка операторов: структура Gold");
+Section("1. Коллекции");
 {
-    var pricePerTon = new Gold(25);
-    var harbourFee = new Gold(50);
-    int tons = galleons[0].CurrentCargo;
-
-    Gold total = pricePerTon * tons + harbourFee;   // * и + : новые значения
-    Console.WriteLine($"  {tons} т по {pricePerTon} + сбор {harbourFee} = {total}");
-    total += new Gold(100);                          // += компилятор превращает в total = total + ...
-    Console.WriteLine($"  после += 100 зол.:   {total}");
-    total *= 2;                                      // *= : total = total * 2
-    Console.WriteLine($"  после *= 2:          {total}");
-    Console.WriteLine($"  3 * pricePerTon =    {3 * pricePerTon},  pricePerTon * 3 = {pricePerTon * 3}");
-    Console.WriteLine($"  total - harbourFee = {total - harbourFee}");
-
-    var fine = new Gold(40);
-    var deposit = new Gold(200);
-    Console.WriteLine($"  fine == Gold(40): {fine == new Gold(40)},  fine != deposit: {fine != deposit}");
-    Console.WriteLine($"  fine < deposit:   {fine < deposit},  fine >= deposit: {fine >= deposit}");
-
-    // == (через Equals) и CompareTo согласованы: «равно» по CompareTo означает true по ==.
-    var pairs = new List<(Gold Left, Gold Right)>
+    Console.WriteLine($"  массив      — {GameEngine.Goods.Count} товаров, в трюме {CargoMath.TotalTons(hold)} т");
+    Console.WriteLine($"  List<T>     — флот из {fleet.Count} судов: объекты разных классов в одном списке");
+    for (int i = 0; i < fleet.Count; i++)
     {
-        (new Gold(10), new Gold(10)), (new Gold(10), new Gold(20)), (new Gold(30), new Gold(20)),
+        BaseShip ship = fleet[i];
+        Console.WriteLine($"    {ship.Name}: трюм {ship.CurrentCargo}/{ship.CargoCapacity} т, осадка {ship.Draft}");
+    }
+
+    var journal = new Journal(3);
+    journal.Add("вышли из Барнаула");
+    journal.Add("шторм у мыса");
+    journal.Add("пришли в Бийск");
+    journal.Add("шторм на рейде");   // самая старая запись вытесняется из начала
+    PrintAll("LinkedList<T> — журнал на 3 записи", journal.Entries);
+    Console.WriteLine($"  вычеркнули записи про шторм: {journal.Forget("шторм")}");
+    PrintAll("осталось", journal.Entries);
+
+    var prices = new SortedDictionary<string, Gold>
+    {
+        ["Томск"] = new Gold(15), ["Барнаул"] = new Gold(10), ["Бийск"] = new Gold(20),
     };
-    foreach (var (left, right) in pairs)
-    {
-        Console.WriteLine($"  {left} и {right}: {Order(left, right)}, == даёт {left == right}");
-    }
+    PrintAll("SortedDictionary — обход по алфавиту", prices.Select(pair => $"{pair.Key} {pair.Value}"));
 
-    // Equals и GetHashCode согласованы: равные значения находятся в хэш-множестве.
-    var set = new HashSet<Gold> { new Gold(10) };
-    Console.WriteLine($"  HashSet содержит Gold(10): {set.Contains(new Gold(10))}, хэши равны: "
-                      + $"{new Gold(10).GetHashCode() == new Gold(10).GetHashCode()}");
-    // Gold bad = 10;   // не скомпилируется: неявного преобразования из числа нет
+    int[] convoy = { 30, 50, 150 };
+    Console.WriteLine($"  ReadOnlySpan<int> — один метод: весь конвой {CargoMath.TotalTons(convoy)} т, "
+                      + $"первые два судна {CargoMath.TotalTons(convoy.AsSpan(0, 2))} т");
 }
 
 // ---------------------------------------------------------------
-Section("3. Вывод вместо friend: ToString и internal");
+Section("2. Сортировка и поиск");
 {
-    // Gold: ToString — метод самой структуры, закрытому состоянию друг не нужен.
-    var reward = new Gold(1250);
-    Console.WriteLine($"  награда: {reward}");
+    fleet.Sort((left, right) => left.CargoCapacity.CompareTo(right.CargoCapacity));
+    PrintAll("Sort по вместимости", fleet.Names());
 
-    // Иерархия: ToString виртуальный, через BaseShip печатается настоящий тип.
-    BaseShip first = sloops[0];
-    BaseShip second = frigates[0];
-    BaseShip third = galleons[0];
-    Console.WriteLine($"  {first}");
-    Console.WriteLine($"  {second}");
-    Console.WriteLine($"  {third}");
+    fleet.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+    PrintAll("Sort по названию", fleet.Names());
 
-    // Аналог friend — internal: Fleet<T>.Ships закрыт для других сборок, но виден этой.
-    Console.WriteLine($"  Fleet.Ships (internal) виден здесь: {frigates.Ships.Count} суд.");
+    Console.WriteLine($"  FirstOrDefault, осадка больше 4: {fleet.FindIf(ship => ship.Draft > 4)?.Name ?? "нет"}");
+
+    var route = new List<string> { "Барнаул", "Бийск", "Томск" };
+    int stop = route.IndexOf("Бийск");
+    if (stop >= 0)
+    {
+        Console.WriteLine($"  IndexOf: Бийск — остановка маршрута №{stop + 1}");
+    }
 }
 
 // ---------------------------------------------------------------
-Section("4. Обобщённая функция с ограничением");
+Section("3. Минимум и максимум");
 {
-    Console.WriteLine($"  FillPercent(int):    {Statistics.FillPercent(frigates[0].CurrentCargo, frigates[0].CargoCapacity)} %  (Стерегущий)");
-    Console.WriteLine($"  FillPercent(double): {Statistics.FillPercent(12.5, 50.0)} %");
-    Console.WriteLine($"  FillPercent<double>(3, 12): {Statistics.FillPercent<double>(3, 12)} %");
-
-    var days = new List<int> { 4, 6, 3 };
-    var profits = new List<Gold> { new Gold(120), new Gold(80), new Gold(45) };
-    Console.WriteLine($"  Sum(дни):  {Statistics.Sum(days)}");
-    Console.WriteLine($"  Sum(золото): {Statistics.Sum(profits)}");
-
-    try
-    {
-        Console.WriteLine(Statistics.FillPercent(10, 0));
-    }
-    catch (ArgumentException error)
-    {
-        Console.WriteLine($"  вместимость 0: {error.Message}");
-    }
-
-    // Недопустимые типы: каждая из строк ниже не компилируется (ошибка CS0315 или CS0311).
-    // Statistics.FillPercent(new Gold(3), new Gold(12));        // Gold — не INumber<Gold>
-    // Statistics.FillPercent("3", "12");                        // string — не INumber<string>
-    // Statistics.Sum(new List<string> { "a" });                 // string не имеет AdditiveIdentity
+    Console.WriteLine($"  MaxBy, самый большой трюм: {fleet.MaxBy(ship => ship.CargoCapacity)?.Name}");
+    Console.WriteLine($"  MinBy, меньше всего груза: {fleet.MinBy(ship => ship.CurrentCargo)?.Name}");
 }
 
 // ---------------------------------------------------------------
-Section("5. Обобщённый класс Fleet<T>");
+Section("4. Копирование, преобразование, ленивые запросы");
 {
-    // Один класс, четыре разных типа.
-    Console.WriteLine($"  Fleet<TradeSloop>:   {sloops.Count} суд., трюм {sloops.TotalCargo}/{sloops.TotalCapacity} т");
-    Console.WriteLine($"  Fleet<NavyFrigate>:  {frigates.Count} суд., трюм {frigates.TotalCargo}/{frigates.TotalCapacity} т");
-    Console.WriteLine($"  Fleet<Galleon>:      {galleons.Count} суд., трюм {galleons.TotalCargo}/{galleons.TotalCapacity} т");
+    PrintAll("Where + ToList, свободно от 30 т", fleet.Matching(ship => ship.FreeCapacity >= 30).Select(ship => ship.Name));
 
-    // Снаружи тип элемента известен точно: sloops[0] — это TradeSloop, и GetKind() даёт версию шлюпа.
-    // Внутри обобщённого класса компилятор знает только BaseShip, поэтому там — «судно».
-    // В C++ внутри шаблона было бы «шлюп»: шаблон компилируется заново для каждого T.
-    Console.WriteLine($"  снаружи:  sloops[0].GetKind() = {sloops[0].GetKind()},  frigates[0].GetKind() = {frigates[0].GetKind()}");
-    Console.WriteLine($"  внутри Fleet<TradeSloop>: {sloops.KindsInside()}");
+    var roster = new LinkedList<string>(fleet.Names());   // Select и копия в другую коллекцию
+    PrintAll("Select + копия, список названий", roster);
 
-    // Метод расширения с ограничением T : BaseShip, IArmed — только для вооружённых.
-    Console.WriteLine($"  огневая мощь фрегатов: {frigates.TotalFirepower()}");
-    Console.WriteLine($"  огневая мощь галеонов: {galleons.TotalFirepower()}");
-
-    // Обобщённый метод TakeAll<U>: свой параметр U, помимо T.
-    var all = new Fleet<BaseShip>("Весь флот");
-    all.TakeAll(sloops);      // U = TradeSloop
-    all.TakeAll(frigates);    // U = NavyFrigate
-    all.TakeAll(galleons);    // U = Galleon
-    Console.WriteLine($"  после TakeAll: в общем флоте {all.Count} суд., в «Шлюпах» {sloops.Count}, во «Фрегатах» {frigates.Count}");
-    for (int i = 0; i < all.Count; i++)
-    {
-        Console.WriteLine($"    {all[i]}");
-    }
-    Console.WriteLine($"  Find(\"Громовержец\") в общем флоте: {all.Find("Громовержец")?.Name ?? "нет"}");
-
-    // Ограничения на тип — при компиляции. Каждая строка ниже не компилируется:
-    // var ports = new Fleet<Port>("Порты");            // Port не наследник BaseShip
-    // var numbers = new Fleet<int>("Числа");           // int не наследник BaseShip
-    // sloops.TakeAll(frigates);                        // фрегат — не шлюп: U : T не выполнено
-    // int power = sloops.TotalFirepower();             // шлюп безоружен: T : IArmed не выполнено
-    // int allPower = all.TotalFirepower();             // BaseShip про оружие не знает
+    // Where и Select ленивые (аналог std::views): считают только при обходе.
+    var onSale = GameEngine.Goods.Where(good => !good.Contraband).Select(good => good.Name);
+    PrintAll("Where + Select, легальные товары", onSale);
 }
 
-Section("Конец программы");
+// ---------------------------------------------------------------
+Section("5. Захват переменных");
+{
+    int minFree = 10;
+    int snapshot = minFree;   // захвата по значению в C# нет: делаем копию сами
+    Func<BaseShip, bool> byCopy = ship => ship.FreeCapacity >= snapshot;
+    Func<BaseShip, bool> byVariable = ship => ship.FreeCapacity >= minFree;
+    Console.WriteLine($"  minFree = {minFree}: через копию {fleet.Matching(byCopy).Count}, "
+                      + $"напрямую {fleet.Matching(byVariable).Count}");
+    minFree = 40;
+    Console.WriteLine($"  minFree = {minFree}: через копию {fleet.Matching(byCopy).Count} (помнит 10), "
+                      + $"напрямую {fleet.Matching(byVariable).Count} (видит 40)");
+}
+
+// ---------------------------------------------------------------
+Section("6. Func в свойстве: правило портового сбора");
+var registry = new PortRegistry(ship => new Gold(20) * ship.Draft);
+{
+    BaseShip? galleon = fleet.Find("Громовержец");
+    if (galleon != null)
+    {
+        Console.WriteLine($"  сбор по осадке, Барнаул: {registry.Charge("Барнаул", galleon)}");
+        Console.WriteLine($"  сбор по осадке, Томск:   {registry.Charge("Томск", galleon)}");
+
+        // Меняем поведение: тот же реестр, другая лямбда.
+        var perTon = new Gold(2);
+        registry.FeeRule = ship => perTon * ship.CurrentCargo;
+        Console.WriteLine($"  сбор по грузу, Бийск:    {registry.Charge("Бийск", galleon)}");
+    }
+    Console.WriteLine($"  всего долгов: {registry.TotalDebt()}");
+
+    registry.DebtLimit = new Gold(100);
+    Console.Write($"  лямбда видит свойство объекта: долгов больше 100 зол. — {registry.CountBigDebts()}");
+    registry.DebtLimit = new Gold(200);
+    Console.WriteLine($", больше 200 зол. — {registry.CountBigDebts()}");
+}
+
+// ---------------------------------------------------------------
+Section("7. record и switch вместо std::variant: оплата сбора");
+{
+    var payments = new SortedDictionary<string, Payment>(StringComparer.Ordinal)
+    {
+        ["Барнаул"] = new CashPayment(new Gold(90)),
+        ["Бийск"] = new CargoPayment("Ром", 5, new Gold(12)),
+        ["Томск"] = new LetterOfMarque("губернатор"),
+    };
+    foreach (var (portName, payment) in payments)
+    {
+        Gold before = registry.DebtOf(portName);
+        Gold paid = registry.Pay(portName, payment);
+        Console.WriteLine($"  {portName}: долг {before}, платим {Describe(payment)} — погашено {paid}, "
+                          + $"остаток {registry.DebtOf(portName)}");
+    }
+    Gold cashOffered = Statistics.Sum(payments.Values.OfType<CashPayment>().Select(cash => cash.Amount));
+    Console.WriteLine($"  из них наличными предложено: {cashOffered}");
+}
+
+// ---------------------------------------------------------------
+Section("8. Удаление и проверка условий");
+{
+    Console.WriteLine($"  Any, есть пустое судно: {YesNo(fleet.Any(ship => ship.CurrentCargo == 0))}");
+    Console.WriteLine($"  Any, контрабанда в трюме: "
+                      + YesNo(GameEngine.Goods.Select((good, index) => good.Contraband && hold[index] > 0).Any(found => found)));
+    Console.WriteLine($"  RemoveAll, списано пустых судов: {fleet.RemoveIf(ship => ship.CurrentCargo == 0)}");
+    PrintAll("остались", fleet.Names());
+    Console.WriteLine($"  закрыто оплаченных записей в реестре: {registry.ForgetPaid()}, открыто: {registry.Debts.Count}");
+}
+
+// ---------------------------------------------------------------
+Section("9. Обобщённый метод вместо обобщённой лямбды");
+{
+    PrintAll("List<string>", fleet.Names());
+    PrintAll("int[]", hold);
+    PrintAll("LinkedList<Gold>", new LinkedList<Gold>(new[] { new Gold(40), new Gold(75) }));
+}

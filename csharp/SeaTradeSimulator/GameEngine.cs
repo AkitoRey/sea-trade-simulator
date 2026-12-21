@@ -262,16 +262,10 @@ public partial class GameEngine
     // ---------- цены ----------
     private double EventFactor(int port, int good)
     {
-        double f = 1.0;
-        foreach (WorldEvent e in _events)
-        {
-            if (e.Port == port && Day >= e.StartDay && Day <= e.EndDay
-                && (e.Good == WorldEvent.AllGoods || e.Good == good))
-            {
-                f *= e.Factor;
-            }
-        }
-        return f;
+        return _events
+            .Where(e => e.Port == port && Day >= e.StartDay && Day <= e.EndDay
+                        && (e.Good == WorldEvent.AllGoods || e.Good == good))
+            .Aggregate(1.0, (factor, e) => factor * e.Factor);
     }
 
     /// <summary>Рыночная цена товара в текущем порту без поправки на репутацию и давление сделок.</summary>
@@ -309,26 +303,12 @@ public partial class GameEngine
     public int SellPrice(int good) => SellUnit(good, 0);
 
     /// <summary>Во сколько обойдётся покупка: каждая следующая тонна чуть дороже (давление спроса).</summary>
-    public int QuoteBuy(int good, int tons)
-    {
-        int sum = 0;
-        for (int i = 0; i < tons; i++)
-        {
-            sum += BuyUnit(good, TonPressure * i);
-        }
-        return sum;
-    }
+    public int QuoteBuy(int good, int tons) =>
+        Enumerable.Range(0, Math.Max(0, tons)).Sum(i => BuyUnit(good, TonPressure * i));
 
     /// <summary>Сколько выручим: каждая следующая тонна продаётся чуть дешевле.</summary>
-    public int QuoteSell(int good, int tons)
-    {
-        int sum = 0;
-        for (int i = 0; i < tons; i++)
-        {
-            sum += SellUnit(good, TonPressure * i);
-        }
-        return sum;
-    }
+    public int QuoteSell(int good, int tons) =>
+        Enumerable.Range(0, Math.Max(0, tons)).Sum(i => SellUnit(good, TonPressure * i));
 
     // ---------- торговля ----------
     public ActionResult Buy(int good, int tons)
@@ -550,34 +530,14 @@ public partial class GameEngine
     }
 
     // ---------- плавание ----------
-    public IReadOnlyList<Route> RoutesFromHere()
-    {
-        var routes = new List<Route>();
-        foreach (var link in Links)
-        {
-            if (link.A == PortIndex)
-            {
-                routes.Add(new Route(link.B, TravelDays(link.A, link.B)));
-            }
-            else if (link.B == PortIndex)
-            {
-                routes.Add(new Route(link.A, TravelDays(link.A, link.B)));
-            }
-        }
-        return routes;
-    }
+    public IReadOnlyList<Route> RoutesFromHere() =>
+        Links.Where(link => link.A == PortIndex || link.B == PortIndex)
+            .Select(link => new Route(link.A == PortIndex ? link.B : link.A, TravelDays(link.A, link.B)))
+            .ToList();
 
-    public static int DaysBetween(int from, int to)
-    {
-        foreach (var link in Links)
-        {
-            if ((link.A == from && link.B == to) || (link.A == to && link.B == from))
-            {
-                return link.Days;
-            }
-        }
-        return 0;
-    }
+    public static int DaysBetween(int from, int to) =>
+        // Если маршрута нет, FirstOrDefault вернёт кортеж из нулей.
+        Links.FirstOrDefault(link => (link.A == from && link.B == to) || (link.A == to && link.B == from)).Days;
 
     /// <summary>
     /// Отправляет судно в порт. Если по пути случилось событие (шторм, пираты), оно записано в Pending,
@@ -827,28 +787,19 @@ public partial class GameEngine
     /// <summary>Что и с каким риском вы везёте в порт назначения (или в текущий порт).</summary>
     public CustomsRisk RiskAt(int port)
     {
-        int hold = 0, stash = 0;
-        var names = new List<string>();
-        foreach (int g in BannedByPort[port])
-        {
-            hold += _cargo[g];
-            stash += _stash[g];
-            names.Add(Goods[g].Name);
-        }
+        int[] banned = BannedByPort[port];
+        int hold = banned.Sum(g => _cargo[g]);
+        int stash = banned.Sum(g => _stash[g]);
+        string[] names = banned.Select(g => Goods[g].Name).ToArray();
         int search = hold + stash == 0 ? 0 : SearchPercent(port, hold);
-        return new CustomsRisk(hold, stash, search, StashFindPercent(), names.ToArray());
+        return new CustomsRisk(hold, stash, search, StashFindPercent(), names);
     }
 
     private int SearchPercent(int port, int bannedHoldTons)
     {
-        int bonus = 0;
-        foreach (WorldEvent e in _events)
-        {
-            if (e.Port == port && Day >= e.StartDay && Day <= e.EndDay)
-            {
-                bonus += e.SearchBonus;
-            }
-        }
+        int bonus = _events
+            .Where(e => e.Port == port && Day >= e.StartDay && Day <= e.EndDay)
+            .Sum(e => e.SearchBonus);
         double p = BaseSearch[port] + bonus + 0.3 * Suspicion + 2 * Math.Min(bannedHoldTons, 25);
         return (int)Math.Clamp(Math.Round(p), 0, 95);
     }

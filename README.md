@@ -109,13 +109,43 @@ dotnet run --project csharp/SeaTradeSimulator -- --demo
 Строки с недопустимыми типами закомментированы в `Program.cs` (разделы 4 и 5): раскомментируйте любую,
 чтобы увидеть ошибку компилятора.
 
+## Лабораторная работа №7, часть 2 (C#)
+
+Ветка Git: `lab-07-csharp`. Тема: **«Контейнеры, алгоритмы и лямбда-функции»**, перенос части 1 (C++) на C#.
+Ветка построена поверх `game-godot`: консольная и графическая версии пользуются общей логикой.
+
+| C++ | C# в проекте | Где |
+|---|---|---|
+| `std::array` | массив `T[]` (трюм, конвой) | `Program.cs` |
+| `std::vector` | `List<T>` | суда в `Fleet<T>` |
+| `std::list` | `LinkedList<T>` | `Journal.cs` |
+| `std::map` | `SortedDictionary<TKey, TValue>` | долги портам в `PortRegistry.cs` |
+| `std::span` | `ReadOnlySpan<int>` | `CargoMath.TotalTons` |
+| `sort`, `find_if` | `List.Sort`, `FirstOrDefault` | `Fleet.cs` |
+| `min_element`, `max_element` | `MinBy`, `MaxBy` | `Fleet.cs` |
+| `copy_if`, `transform` | `Where(...).ToList()`, `Select` | `Fleet.cs` |
+| `remove_if` + `erase` | `RemoveAll` | `Fleet.RemoveIf` |
+| `any_of` | `Any` | `Fleet.cs` |
+| `std::views` | ленивые `Where` и `Select` | `Program.cs`, `GameEngine.cs` |
+| `std::variant` + `std::visit` | `abstract record Payment`, наследники и `switch` | `Payment.cs`, `PortRegistry.cs` |
+| `std::function` | свойство `Func<BaseShip, Gold>` | `PortRegistry.FeeRule` |
+| обобщённая лямбда | обобщённый метод `PrintAll<T>` | `Program.cs` |
+
+В C# лямбда захватывает саму переменную и видит её изменения; захвата по значению нет, для этого делают копию.
+
+```bash
+dotnet build csharp/SeaTradeSimulator
+dotnet run --project csharp/SeaTradeSimulator -- --demo   # демонстрация заданий ЛР 7
+dotnet run --project csharp/SeaTradeSimulator             # игра
+```
+
 ## Графическая версия (Godot 4, C#)
 
 Ветка Git: `game-godot`. Игра с графикой лежит в `godot/SeaTrade`. Правила и состояние игры вынесены из консоли
 в `csharp/SeaTradeSimulator/GameEngine.cs`: движок ничего не печатает и не читает с клавиатуры, им пользуются и консольная
 версия (`Game.cs`), и Godot (проект подключает файлы логики ссылками, копий нет).
 
-- Нужен **Godot 4.3 .NET** (godotengine.org, версия «.NET») и .NET SDK 8.0.
+- Нужен **Godot 4.8 .NET** (godotengine.org, версия «.NET») и .NET SDK 10.0.
 - Запуск: в Godot нажать **Import**, выбрать `godot/SeaTrade/project.godot`, затем F5.
 - Управление: ЛКМ — плыть в точку, колесо мыши — масштаб.
 - Консольная версия работает как раньше: `dotnet run --project csharp/SeaTradeSimulator`.

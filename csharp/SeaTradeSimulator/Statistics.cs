@@ -29,11 +29,6 @@ public static class Statistics
     public static T Sum<T>(IEnumerable<T> values)
         where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        T total = T.AdditiveIdentity;
-        foreach (T value in values)
-        {
-            total = total + value;
-        }
-        return total;
+        return values.Aggregate(T.AdditiveIdentity, (total, value) => total + value);
     }
 }

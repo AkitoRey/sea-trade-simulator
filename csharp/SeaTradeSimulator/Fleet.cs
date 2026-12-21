@@ -28,29 +28,31 @@ public class Fleet<T> where T : BaseShip
 
     // Перегрузка: одно имя, два параметра. Версию выбирает компилятор по типу аргумента.
     // Возвращают null, если судна нет.
-    public T? Find(string shipName)
-    {
-        foreach (T ship in _ships)
-        {
-            if (ship.Name == shipName)
-            {
-                return ship;
-            }
-        }
-        return null;
-    }
+    public T? Find(string shipName) => FindIf(ship => ship.Name == shipName);
 
-    public T? Find(int inventoryNumber)
-    {
-        foreach (T ship in _ships)
-        {
-            if (ship.InventoryNumber == inventoryNumber)
-            {
-                return ship;
-            }
-        }
-        return null;
-    }
+    public T? Find(int inventoryNumber) => FindIf(ship => ship.InventoryNumber == inventoryNumber);
+
+    // ---- ЛР 7: методы списка и LINQ. Условие или правило передаётся лямбдой ----
+
+    /// <summary>Первое подходящее судно или null (аналог std::find_if).</summary>
+    public T? FindIf(Func<T, bool> matches) => _ships.FirstOrDefault(matches);
+
+    public bool Any(Func<T, bool> matches) => _ships.Any(matches);
+
+    /// <summary>Подборка подходящих судов (аналог std::copy_if).</summary>
+    public List<T> Matching(Func<T, bool> matches) => _ships.Where(matches).ToList();
+
+    public void Sort(Comparison<T> compare) => _ships.Sort(compare);
+
+    /// <summary>Судно с наименьшим значением key; null для пустого флота.</summary>
+    public T? MinBy<TKey>(Func<T, TKey> key) => _ships.MinBy(key);
+
+    public T? MaxBy<TKey>(Func<T, TKey> key) => _ships.MaxBy(key);
+
+    /// <summary>Списать суда (аналог remove_if + erase). Возвращает, сколько списано.</summary>
+    public int RemoveIf(Predicate<T> matches) => _ships.RemoveAll(matches);
+
+    public List<string> Names() => _ships.Select(ship => ship.Name).ToList();
 
     public int TotalCapacity => _ships.Sum(ship => ship.CargoCapacity);
 
@@ -86,10 +88,7 @@ public class Fleet<T> where T : BaseShip
     /// </summary>
     public void TakeAll<U>(Fleet<U> other) where U : T
     {
-        foreach (U ship in other.ReleaseAll())
-        {
-            _ships.Add(ship);   // U -> T: неявное приведение к базовому типу
-        }
+        _ships.AddRange(other.ReleaseAll().Cast<T>());   // U -> T
     }
 }
 
