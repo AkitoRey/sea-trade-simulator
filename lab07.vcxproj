@@ -8,9 +8,9 @@
     <VCProjectVersion>17.0</VCProjectVersion>
     <ProjectGuid>{6F1D2C3A-5B7E-4A8D-9C10-2E4F6A8B0C12}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
-    <RootNamespace>lab06</RootNamespace>
+    <RootNamespace>lab07</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
-    <ProjectName>lab06</ProjectName>
+    <ProjectName>lab07</ProjectName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -76,6 +76,7 @@
     <ClCompile Include="src\NavyFrigate.cpp" />
     <ClCompile Include="src\Operations.cpp" />
     <ClCompile Include="src\Port.cpp" />
+    <ClCompile Include="src\PortRegistry.cpp" />
     <ClCompile Include="src\StormTactics.cpp" />
     <ClCompile Include="src\TradeSloop.cpp" />
     <ClCompile Include="src\Ui.cpp" />
@@ -97,6 +98,10 @@
     <ClInclude Include="include\NavyFrigate.h" />
     <ClInclude Include="include\Operations.h" />
     <ClInclude Include="include\Port.h" />
+    <ClInclude Include="include\Goods.h" />
+    <ClInclude Include="include\Journal.h" />
+    <ClInclude Include="include\Payment.h" />
+    <ClInclude Include="include\PortRegistry.h" />
     <ClInclude Include="include\Statistics.h" />
     <ClInclude Include="include\StormTactics.h" />
     <ClInclude Include="include\TradeSloop.h" />

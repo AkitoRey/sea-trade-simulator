@@ -1,16 +1,26 @@
-#include <compare>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <functional>
 #include <iostream>
+#include <iterator>
+#include <list>
+#include <map>
 #include <memory>
+#include <ranges>
+#include <span>
 #include <string>
-#include <utility>
+#include <variant>
 #include <vector>
 
 #include "Fleet.h"
 #include "Galleon.h"
 #include "Gold.h"
+#include "Goods.h"
+#include "Journal.h"
 #include "NavyFrigate.h"
-#include "Operations.h"
-#include "Statistics.h"
+#include "Payment.h"
+#include "PortRegistry.h"
 #include "TradeSloop.h"
 
 namespace
@@ -20,186 +30,266 @@ namespace
         std::cout << "\n=== " << title << " ===\n";
     }
 
-    const char* Order(const Gold& left, const Gold& right)
+    const char* YesNo(bool value)
     {
-        const std::strong_ordering order = left <=> right;
-        if (std::is_lt(order))
+        return value ? "да" : "нет";
+    }
+
+    // Обобщённая лямбда: параметр auto, поэтому одна печать годится для любых контейнеров.
+    // auto&&, а не const auto&: представление с фильтром нельзя обойти как константное.
+    const auto PrintAll = [](const char* label, auto&& container) {
+        std::cout << "  " << label << ": ";
+        for (const auto& element : container)
         {
-            return "меньше";
+            std::cout << element << "; ";
         }
-        return std::is_gt(order) ? "больше" : "равно";
+        std::cout << "\n";
+    };
+
+    void PrintShips(const Fleet<BaseShip>& fleet)
+    {
+        for (std::size_t i = 0; i < fleet.Size(); ++i)
+        {
+            const BaseShip& ship = fleet[i];
+            std::cout << "    " << ship.GetName() << ": трюм " << ship.GetCurrentCargo() << "/"
+                      << ship.GetCargoCapacity() << " т, осадка " << ship.GetDraft() << "\n";
+        }
+    }
+
+    // Как оплачивают: для каждого типа внутри variant своя лямбда.
+    std::string Describe(const Payment& payment)
+    {
+        return std::visit(Overloaded{
+            [](const CashPayment& cash) {
+                return "золотом, " + std::to_string(cash.amount.GetCoins()) + " зол.";
+            },
+            [](const CargoPayment& cargo) {
+                return "товаром: " + cargo.goodName + ", " + std::to_string(cargo.tons) + " т";
+            },
+            [](const LetterOfMarque& letter) {
+                return "каперским патентом (выдал: " + letter.issuer + ")";
+            },
+        }, payment);
     }
 }
 
-// Демонстрация заданий ЛР 6: статический полиморфизм (выбор версии при компиляции).
+// Демонстрация заданий ЛР 7: контейнеры, алгоритмы и лямбда-функции.
 int RunDemo()
 {
-    std::cout << std::boolalpha;
     const auto port = std::make_shared<Port>("Барнаул");
 
-    Fleet<TradeSloop> sloops{ "Шлюпы" };
-    sloops.Add(std::make_unique<TradeSloop>("Ласточка", 40, port));
-    sloops.Add(std::make_unique<TradeSloop>("Чайка", 30, port));
+    // Массив unique_ptr из пункта 12 ЛР 4 теперь std::vector внутри Fleet<BaseShip>.
+    Fleet<BaseShip> fleet{ "Флот компании" };
+    fleet.Add(std::make_unique<TradeSloop>("Ласточка", 40, port));
+    fleet.Add(std::make_unique<NavyFrigate>("Стерегущий", 80, port, 2));
+    fleet.Add(std::make_unique<Galleon>("Громовержец", 200, port));
+    fleet.Add(std::make_unique<TradeSloop>("Чайка", 30, port));
+    fleet.Add(std::make_unique<NavyFrigate>("Дозорный", 90, port, 4));
 
-    Fleet<NavyFrigate> frigates{ "Фрегаты" };
-    frigates.Add(std::make_unique<NavyFrigate>("Стерегущий", 80, port, 2));
-    frigates.Add(std::make_unique<NavyFrigate>("Дозорный", 90, port, 4));
+    // operator[] возвращает неконстантную ссылку, пока неконстантен сам флот.
+    fleet[0].LoadCargo(30);
+    fleet[1].LoadCargo(50);
+    fleet[2].LoadCargo(150);
+    fleet[4].LoadCargo(90);
 
-    Fleet<Galleon> galleons{ "Галеоны" };
-    galleons.Add(std::make_unique<Galleon>("Громовержец", 200, port));
-
-    sloops[0].LoadCargo(30);
-    frigates[0].LoadCargo(50);
-    galleons[0].LoadCargo(150);
+    const Hold hold{ 10, 25, 0, 4 };
 
     // ---------------------------------------------------------------
-    Section("1. Перегрузка функций и методов");
+    Section("1. Контейнеры");
     {
-        // Fleet::Find: одно имя, два параметра. Какая версия — решил компилятор по типу аргумента.
-        const NavyFrigate* byName = frigates.Find("Дозорный");   // версия со строкой
-        const int number = frigates[1].GetInventoryNumber();
-        const NavyFrigate* byNumber = frigates.Find(number);     // версия с числом
-        std::cout << "  Find(\"Дозорный\") -> " << (byName ? byName->GetName() : "не найдено") << "\n";
-        std::cout << "  Find(" << number << ")      -> "
-                  << (byNumber ? byNumber->GetName() : "не найдено") << "\n";
-        std::cout << "  Find(\"Призрак\")  -> "
-                  << (frigates.Find("Призрак") ? "найдено" : "не найдено") << "\n";
-        std::cout << "  найдено одно и то же судно: " << (byName == byNumber) << "\n";
+        std::cout << "  std::array  — " << GOODS.size() << " товара, в трюме " << TotalTons(hold)
+                  << " т на " << CargoValue(hold) << " зол.\n";
+        std::cout << "  std::vector — флот из " << fleet.Size()
+                  << " судов: объекты разных классов через unique_ptr<BaseShip>\n";
+        PrintShips(fleet);
 
-        // Перегрузка и переопределение (ЛР 5): перегрузка выбирается по ТИПУ ССЫЛКИ,
-        // переопределение (override) — по настоящему типу объекта.
-        const NavyFrigate& asFrigate = frigates[0];
-        const BaseShip& asShip = frigates[0];   // тот же самый объект
-        std::cout << "  Salute(NavyFrigate&): " << Salute(asFrigate) << "\n";
-        std::cout << "  Salute(BaseShip&):    " << Salute(asShip)
-                  << "   <- перегрузка: версия по типу ссылки\n";
-        std::cout << "  Describe() через BaseShip&: " << asShip.Describe()
-                  << "   <- override: версия по настоящему типу\n";
+        Journal journal{ 3 };
+        journal.Add("вышли из Барнаула");
+        journal.Add("шторм у мыса");
+        journal.Add("пришли в Бийск");
+        journal.Add("шторм на рейде");   // самая старая запись вытесняется из начала
+        PrintAll("std::list   — журнал на 3 записи", journal.Entries());
+        const std::size_t forgotten = journal.Forget("шторм");
+        std::cout << "  вычеркнули записи про шторм: " << forgotten << "\n";
+        PrintAll("осталось", journal.Entries());
+
+        const std::map<std::string, Gold> prices{
+            { "Томск", Gold{ 15 } }, { "Барнаул", Gold{ 10 } }, { "Бийск", Gold{ 20 } } };
+        std::cout << "  std::map    — обход по алфавиту:";
+        for (const auto& [name, price] : prices)
+        {
+            std::cout << " " << name << " " << price << ";";
+        }
+        std::cout << "\n";
+
+        const std::vector<int> convoy{ 30, 50, 150 };
+        std::cout << "  std::span   — одна функция TotalTons: трюм (array) " << TotalTons(hold)
+                  << " т, конвой (vector) " << TotalTons(convoy) << " т, первые два судна "
+                  << TotalTons(std::span{ convoy }.first(2)) << " т\n";
     }
 
     // ---------------------------------------------------------------
-    Section("2. Перегрузка операторов: класс Gold");
+    Section("2. Сортировка и поиск");
     {
-        const Gold pricePerTon{ 25 };
-        const Gold harbourFee{ 50 };
-        const int tons = galleons[0].GetCurrentCargo();
+        fleet.Sort([](const BaseShip& left, const BaseShip& right) {
+            return left.GetCargoCapacity() < right.GetCargoCapacity();
+        });
+        PrintAll("std::sort по вместимости", fleet.Names());
 
-        Gold total = pricePerTon * tons + harbourFee;   // * и + : новые объекты
-        std::cout << "  " << tons << " т по " << pricePerTon << " + сбор " << harbourFee
-                  << " = " << total << "\n";
-        total += Gold{ 100 };                           // += : меняет сам объект
-        std::cout << "  после += 100 зол.:   " << total << "\n";
-        total *= 2;                                     // *= : меняет сам объект
-        std::cout << "  после *= 2:          " << total << "\n";
-        std::cout << "  3 * pricePerTon =    " << 3 * pricePerTon
-                  << ",  pricePerTon * 3 = " << pricePerTon * 3 << "\n";
-        std::cout << "  total - harbourFee = " << total - harbourFee << "\n";
+        fleet.Sort([](const BaseShip& left, const BaseShip& right) {
+            return left.GetName() < right.GetName();
+        });
+        PrintAll("std::sort по названию", fleet.Names());
 
-        const Gold fine{ 40 };
-        const Gold deposit{ 200 };
-        std::cout << "  fine == Gold{40}: " << (fine == Gold{ 40 })
-                  << ",  fine != deposit: " << (fine != deposit) << "\n";
-        std::cout << "  fine < deposit:   " << (fine < deposit)
-                  << ",  fine >= deposit: " << (fine >= deposit) << "\n";
+        const BaseShip* deep = fleet.FindIf([](const BaseShip& ship) { return ship.GetDraft() > 4; });
+        std::cout << "  std::find_if, осадка больше 4: " << (deep ? deep->GetName() : "нет") << "\n";
 
-        // == и <=> согласованы: «равно» по <=> означает true по ==, и наоборот.
-        const std::vector<std::pair<Gold, Gold>> pairs{
-            { Gold{ 10 }, Gold{ 10 } }, { Gold{ 10 }, Gold{ 20 } }, { Gold{ 30 }, Gold{ 20 } } };
-        for (const auto& [left, right] : pairs)
+        const std::vector<std::string> route{ "Барнаул", "Бийск", "Томск" };
+        const auto stop = std::ranges::find(route, std::string{ "Бийск" });
+        if (stop != route.end())
         {
-            std::cout << "  " << left << " и " << right << ": " << Order(left, right)
-                      << ", == даёт " << (left == right) << "\n";
+            std::cout << "  std::find: Бийск — остановка маршрута №"
+                      << std::distance(route.begin(), stop) + 1 << "\n";
         }
-        // Gold bad = 10;   // не скомпилируется: конструктор explicit
     }
 
     // ---------------------------------------------------------------
-    Section("3. Дружественный operator<<");
+    Section("3. Минимум и максимум");
     {
-        // Для Gold: friend, потому что нужен закрытый coins_, а слева стоит поток.
-        const Gold reward{ 1250 };
-        std::cout << "  награда: " << reward << "\n";
-
-        // Для иерархии: через ссылку на абстрактный класс печатается настоящий тип.
-        const BaseShip& first = sloops[0];
-        const BaseShip& second = frigates[0];
-        const BaseShip& third = galleons[0];
-        std::cout << "  " << first << "\n";
-        std::cout << "  " << second << "\n";
-        std::cout << "  " << third << "\n";
+        const BaseShip* biggest = fleet.MaxBy([](const BaseShip& ship) { return ship.GetCargoCapacity(); });
+        const BaseShip* emptiest = fleet.MinBy([](const BaseShip& ship) { return ship.GetCurrentCargo(); });
+        if (biggest != nullptr && emptiest != nullptr)
+        {
+            std::cout << "  std::max_element, самый большой трюм: " << biggest->GetName() << "\n";
+            std::cout << "  std::min_element, меньше всего груза: " << emptiest->GetName() << "\n";
+        }
     }
 
     // ---------------------------------------------------------------
-    Section("4. Шаблонная функция с концептом");
+    Section("4. Копирование, преобразование, представления");
     {
-        std::cout << "  FillPercent(int):    "
-                  << FillPercent(frigates[0].GetCurrentCargo(), frigates[0].GetCargoCapacity())
-                  << " %  (Стерегущий)\n";
-        std::cout << "  FillPercent(double): " << FillPercent(12.5, 50.0) << " %\n";
-        std::cout << "  FillPercent<double>(3, 12): " << FillPercent<double>(3, 12) << " %\n";
-
-        const std::vector<int> days{ 4, 6, 3 };
-        const std::vector<Gold> profits{ Gold{ 120 }, Gold{ 80 }, Gold{ 45 } };
-        std::cout << "  Sum(дни):  " << Sum(days) << "\n";
-        std::cout << "  Sum(золото): " << Sum(profits) << "\n";
-
-        try
+        const std::vector<const BaseShip*> withSpace =
+            fleet.Select([](const BaseShip& ship) { return ship.GetFreeCapacity() >= 30; });
+        std::cout << "  std::copy_if, свободно от 30 т:";
+        for (const BaseShip* ship : withSpace)
         {
-            std::cout << FillPercent(10, 0) << "\n";
+            std::cout << " " << ship->GetName() << ";";
         }
-        catch (const std::invalid_argument& error)
-        {
-            std::cout << "  вместимость 0: " << error.what() << "\n";
-        }
+        std::cout << "\n";
 
-        // Недопустимые типы: каждая из строк ниже не компилируется, ошибка — «constraints not satisfied».
-        // FillPercent(Gold{ 3 }, Gold{ 12 });                      // Gold — не Numeric
-        // FillPercent(std::string{ "3" }, std::string{ "12" });    // string — не Numeric
-        // FillPercent(true, false);                                // bool исключён из Numeric
-        // Sum(std::vector<Port>{});                                // Port не складывается
+        const std::vector<std::string> names = fleet.Names();   // std::transform
+        std::list<std::string> roster;
+        std::ranges::copy(names, std::back_inserter(roster));
+        PrintAll("std::transform + std::copy, список названий", roster);
+
+        // Представления ленивые: ничего не копируют и считают при обходе.
+        auto onSale = GOODS
+            | std::views::filter([](const GoodInfo& good) { return !good.contraband; })
+            | std::views::transform([](const GoodInfo& good) { return good.name; });
+        PrintAll("views::filter + views::transform, легальные товары", onSale);
     }
 
     // ---------------------------------------------------------------
-    Section("5. Шаблонный класс Fleet<T>");
+    Section("5. Захват переменных");
     {
-        // Один шаблон, четыре разных типа.
-        std::cout << "  Fleet<TradeSloop>:   " << sloops.Size() << " суд., трюм "
-                  << sloops.TotalCargo() << "/" << sloops.TotalCapacity() << " т\n";
-        std::cout << "  Fleet<NavyFrigate>:  " << frigates.Size() << " суд., трюм "
-                  << frigates.TotalCargo() << "/" << frigates.TotalCapacity() << " т\n";
-        std::cout << "  Fleet<Galleon>:      " << galleons.Size() << " суд., трюм "
-                  << galleons.TotalCargo() << "/" << galleons.TotalCapacity() << " т\n";
+        int minFree = 10;
+        const auto byValue = [minFree](const BaseShip& ship) { return ship.GetFreeCapacity() >= minFree; };
+        const auto byReference = [&minFree](const BaseShip& ship) {
+            return ship.GetFreeCapacity() >= minFree;
+        };
+        std::cout << "  minFree = " << minFree << ": по значению " << fleet.Select(byValue).size()
+                  << ", по ссылке " << fleet.Select(byReference).size() << "\n";
+        minFree = 40;
+        std::cout << "  minFree = " << minFree << ": по значению " << fleet.Select(byValue).size()
+                  << " (помнит 10), по ссылке " << fleet.Select(byReference).size() << " (видит 40)\n";
+    }
 
-        // Тип элемента известен точно: GetKind() не виртуальный, но находит версию наследника.
-        std::cout << "  sloops[0].GetKind() = " << sloops[0].GetKind()
-                  << ",  frigates[0].GetKind() = " << frigates[0].GetKind() << "\n";
-        const BaseShip& asBase = frigates[0];
-        std::cout << "  тот же фрегат как BaseShip: GetKind() = " << asBase.GetKind() << "\n";
-
-        // Метод, который есть только у вооружённых: requires std::derived_from<T, IArmed>.
-        std::cout << "  огневая мощь фрегатов: " << frigates.TotalFirepower() << "\n";
-        std::cout << "  огневая мощь галеонов: " << galleons.TotalFirepower() << "\n";
-
-        // Шаблонный метод TakeAll<U>: свой параметр U, помимо T.
-        Fleet<BaseShip> all{ "Весь флот" };
-        all.TakeAll(sloops);      // U = TradeSloop
-        all.TakeAll(frigates);    // U = NavyFrigate
-        all.TakeAll(galleons);    // U = Galleon
-        std::cout << "  после TakeAll: в общем флоте " << all.Size() << " суд., в «Шлюпах» "
-                  << sloops.Size() << ", во «Фрегатах» " << frigates.Size() << "\n";
-        for (std::size_t i = 0; i < all.Size(); ++i)
+    // ---------------------------------------------------------------
+    Section("6. std::function в поле: правило портового сбора");
+    PortRegistry registry{ [](const BaseShip& ship) { return Gold{ 20 } * ship.GetDraft(); } };
+    {
+        const BaseShip* galleon = fleet.Find("Громовержец");
+        if (galleon != nullptr)
         {
-            std::cout << "    " << all[i] << "\n";
-        }
-        const BaseShip* found = all.Find("Громовержец");
-        std::cout << "  Find(\"Громовержец\") в общем флоте: " << (found ? found->GetName() : "нет") << "\n";
+            std::cout << "  сбор по осадке, Барнаул: " << registry.Charge("Барнаул", *galleon) << "\n";
+            std::cout << "  сбор по осадке, Томск:   " << registry.Charge("Томск", *galleon) << "\n";
 
-        // Ограничения на тип — при компиляции. Каждая строка ниже не компилируется:
-        // Fleet<Port> ports{ "Порты" };            // Port не наследник BaseShip
-        // Fleet<int> numbers{ "Числа" };           // int не наследник BaseShip
-        // sloops.TakeAll(frigates);                // фрегат — не шлюп: derived_from<NavyFrigate, TradeSloop>
-        // (void)sloops.TotalFirepower();           // шлюп безоружен: derived_from<TradeSloop, IArmed>
-        // (void)all.TotalFirepower();              // BaseShip про оружие не знает
+            // Меняем поведение: тот же реестр, другая лямбда.
+            const Gold perTon{ 2 };
+            registry.SetFeeRule([perTon](const BaseShip& ship) { return perTon * ship.GetCurrentCargo(); });
+            std::cout << "  сбор по грузу, Бийск:    " << registry.Charge("Бийск", *galleon) << "\n";
+        }
+        std::cout << "  всего долгов: " << registry.TotalDebt() << "\n";
+
+        registry.SetDebtLimit(Gold{ 100 });
+        std::cout << "  захват [this]: долгов больше 100 зол. — " << registry.CountBigDebts();
+        registry.SetDebtLimit(Gold{ 200 });
+        std::cout << ", больше 200 зол. — " << registry.CountBigDebts() << "\n";
+    }
+
+    // ---------------------------------------------------------------
+    Section("7. std::variant и std::visit: оплата сбора");
+    {
+        const std::map<std::string, Payment> payments{
+            { "Барнаул", CashPayment{ Gold{ 90 } } },
+            { "Бийск", CargoPayment{ "Ром", 5, Gold{ 12 } } },
+            { "Томск", LetterOfMarque{ "губернатор" } },
+        };
+        for (const auto& [portName, payment] : payments)
+        {
+            const Gold before = registry.DebtOf(portName);
+            const Gold paid = registry.Pay(portName, payment);
+            std::cout << "  " << portName << ": долг " << before << ", платим " << Describe(payment)
+                      << " — погашено " << paid << ", остаток " << registry.DebtOf(portName) << "\n";
+        }
+
+        // Обобщённая лямбда в visit: есть ли у варианта поле amount.
+        Gold cash{};
+        for (const auto& entry : payments)
+        {
+            std::visit([&cash](const auto& concrete) {
+                if constexpr (requires { concrete.amount; })
+                {
+                    cash += concrete.amount;
+                }
+            }, entry.second);
+        }
+        std::cout << "  из них наличными предложено: " << cash << "\n";
+    }
+
+    // ---------------------------------------------------------------
+    Section("8. Удаление и проверка условий");
+    {
+        std::cout << "  std::any_of, есть пустое судно: "
+                  << YesNo(fleet.Any([](const BaseShip& ship) { return ship.GetCurrentCargo() == 0; }))
+                  << "\n";
+        std::cout << "  std::any_of, контрабанда в трюме: " << YesNo(HasContraband(hold)) << "\n";
+
+        // Указатели из Select и Find после удаления использовать нельзя: берём новые.
+        const std::size_t removed =
+            fleet.RemoveIf([](const BaseShip& ship) { return ship.GetCurrentCargo() == 0; });
+        std::cout << "  std::remove_if + erase, списано пустых судов: " << removed << "\n";
+        PrintAll("остались", fleet.Names());
+
+        const std::size_t closed = registry.ForgetPaid();
+        std::cout << "  std::erase_if, закрыто оплаченных записей в реестре: " << closed
+                  << ", открыто: " << registry.Debts().size() << "\n";
+    }
+
+    // ---------------------------------------------------------------
+    Section("9. Обобщённая лямбда");
+    {
+        PrintAll("vector<string>", fleet.Names());
+        PrintAll("array<int, 4>", hold);
+        const std::list<Gold> fees{ Gold{ 40 }, Gold{ 75 } };
+        PrintAll("list<Gold>", fees);
+
+        // Шаблонная лямбда C++20: только для std::vector с любым типом элементов.
+        const auto lastOf = []<typename T>(const std::vector<T>& values) {
+            return values.empty() ? T{} : values.back();
+        };
+        std::cout << "  последний в vector<int>: " << lastOf(std::vector<int>{ 1, 2, 3 })
+                  << ", в vector<string>: " << lastOf(fleet.Names()) << "\n";
     }
 
     return 0;

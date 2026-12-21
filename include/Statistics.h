@@ -1,5 +1,6 @@
 #pragma once
 
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
@@ -22,10 +23,5 @@ template <Numeric T>
 template <Summable T>
 [[nodiscard]] T Sum(const std::vector<T>& values)
 {
-    T total{};
-    for (const T& value : values)
-    {
-        total = total + value;
-    }
-    return total;
+    return std::accumulate(values.begin(), values.end(), T{});
 }

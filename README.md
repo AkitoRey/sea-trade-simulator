@@ -69,10 +69,11 @@ sea-trade-simulator/
 │   ├── BaseShip.h  TradeSloop.h  NavyFrigate.h  Galleon.h   — иерархия судов (ЛР 4)
 │   ├── IArmed.h  CoastalBattery.h  Captain.h  Exceptions.h  — ЛР 5
 │   ├── Gold.h  Concepts.h  Statistics.h  Fleet.h            — ЛР 6 (статический полиморфизм)
+│   ├── Goods.h  Journal.h  Payment.h  PortRegistry.h         — ЛР 7 (контейнеры и лямбды)
 │   └── Port.h  Operations.h  VoyageLog.h  Game.h  Ui.h  ...
 ├── src/            — реализации и демонстрация (Demo.cpp)
 ├── CMakeLists.txt
-├── lab06.sln / lab06.vcxproj   — проект Visual Studio 2022
+├── lab07.sln / lab07.vcxproj   — проект Visual Studio 2022
 └── README.md
 ```
 
@@ -85,9 +86,9 @@ sea-trade-simulator/
 Из корневой папки проекта:
 
 ```bash
-g++ -std=c++20 -Wall -Wextra -Wpedantic -Iinclude src/*.cpp -o lab06
-./lab06 --demo     # демонстрация заданий ЛР 6
-./lab06            # игра
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Iinclude src/*.cpp -o lab07
+./lab07 --demo     # демонстрация заданий ЛР 7
+./lab07            # игра
 ```
 
 ### Вариант 2: CMake
@@ -95,14 +96,14 @@ g++ -std=c++20 -Wall -Wextra -Wpedantic -Iinclude src/*.cpp -o lab06
 ```bash
 cmake -S . -B build
 cmake --build build
-./build/lab06 --demo
+./build/lab07 --demo
 ```
 
 ### Вариант 3: Visual Studio 2022
 
-Открыть `lab06.sln` (стандарт C++20 уже выставлен: Свойства проекта → C/C++ → Language → C++ Language Standard = ISO C++20),
+Открыть `lab07.sln` (стандарт C++20 уже выставлен: Свойства проекта → C/C++ → Language → C++ Language Standard = ISO C++20),
 собрать Debug|x64 и запустить. Ключ `--demo` задаётся в Свойства → Debugging → Command Arguments.
-Из командной строки разработчика: `cl /std:c++20 /EHsc /utf-8 /Iinclude src\*.cpp /Fe:lab06.exe`.
+Из командной строки разработчика: `cl /std:c++20 /EHsc /utf-8 /Iinclude src\*.cpp /Fe:lab07.exe`.
 
 ## Лабораторная работа №2
 
@@ -159,6 +160,26 @@ cmake --build build
 Строки с недопустимыми типами закомментированы в `src/Demo.cpp` (раздел 4 и 5): раскомментируйте любую,
 чтобы увидеть ошибку компилятора.
 
+## Лабораторная работа №7
+
+Тема: **«Контейнеры, алгоритмы и лямбда-функции»**. Ветка Git: `lab-07-cpp` (часть 1, C++20).
+
+| Контейнер | Что хранит | Почему он |
+|---|---|---|
+| `std::array` | товары рынка `GOODS`, трюм `Hold`, маршруты `LINKS` | размер известен заранее и не меняется |
+| `std::vector` | суда в `Fleet<T>` (бывший массив из ЛР 4) | частый обход и доступ по номеру, добавление в конец |
+| `std::list` | записи `Journal` | новые в конец, старые из начала, удаление из середины без сдвига |
+| `std::map` | долги портам в `PortRegistry` | поиск по названию за O(log n), обход по алфавиту |
+| `std::span` | параметр `TotalTons` | одна функция для массива, вектора и их части |
+
+- **Алгоритмы:** `sort`, `find`, `find_if`, `min_element`, `max_element`, `copy`, `copy_if`,
+  `remove_if` + `erase`, `erase_if`, `transform`, `any_of`, `views::filter`, `views::transform`.
+- **`std::variant`:** `Payment` (золотом, товаром, каперским патентом), обработка через `std::visit`.
+- **`std::function`:** правило портового сбора в `PortRegistry`, заменяется во время работы.
+- **Лямбды:** захват по значению, по ссылке и `[this]`; обобщённая и шаблонная лямбды.
+
+Все пункты по порядку показывает `./lab07 --demo`.
+
 ## Статус проекта
 
 - [x] Создан репозиторий и базовая структура проекта
@@ -172,7 +193,8 @@ cmake --build build
 - [x] Лабораторная работа №4, часть 2: перенос иерархии на C#
 - [x] Лабораторная работа №5, часть 1: полиморфизм (C++)
 - [x] Лабораторная работа №6, часть 1: статический полиморфизм (C++20)
-- [ ] Лабораторная работа №6, часть 2: перенос на C#
+- [x] Лабораторная работа №7, часть 1: контейнеры, алгоритмы, лямбды (C++20)
+- [ ] Лабораторная работа №7, часть 2: перенос на C#
 - [ ] Реализована полная игровая логика курсового проекта
 - [ ] Добавлены тесты
 

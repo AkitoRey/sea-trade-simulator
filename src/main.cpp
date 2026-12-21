@@ -3,7 +3,7 @@
 #include "Game.h"
 #include "Ui.h"
 
-int RunDemo();   // демонстрация заданий ЛР 5 (Demo.cpp)
+int RunDemo();   // демонстрация заданий ЛР 7 (Demo.cpp)
 
 int main(int argc, char* argv[])
 {

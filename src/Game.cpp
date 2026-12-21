@@ -4,16 +4,19 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <iterator>
 #include <memory>
-#include <numeric>
 #include <random>
+#include <ranges>
 #include <string>
 #include <vector>
 
 #include "Captain.h"
 #include "Exceptions.h"
 #include "Galleon.h"
+#include "Goods.h"
 #include "IArmed.h"
+#include "Journal.h"
 #include "NavyFrigate.h"
 #include "Port.h"
 #include "StormTactics.h"
@@ -28,18 +31,7 @@ namespace
     constexpr int REPAIR_PRICE = 4;
     constexpr int AMMO_PRICE = 20;
     constexpr int WIDTH = 76;
-    constexpr int GOODS_COUNT = 4;
-
-    struct GoodInfo
-    {
-        const char* name;
-        int basePrice;
-        bool contraband;
-    };
-
-    constexpr GoodInfo GOODS[GOODS_COUNT] = {
-        { "Ром", 12, false }, { "Зерно", 6, false }, { "Пушнина", 22, false }, { "Шёлк", 45, true },
-    };
+    constexpr int GOODS_MENU = static_cast<int>(GOODS_COUNT);
 
     struct PortInfo
     {
@@ -55,14 +47,19 @@ namespace
         int days;
     };
 
-    constexpr Link LINKS[] = {
+    constexpr std::array<Link, 8> LINKS{ {
         { 0, 1, 2 }, { 0, 2, 3 }, { 0, 5, 2 }, { 0, 4, 3 },
         { 2, 3, 2 }, { 3, 1, 3 }, { 5, 2, 3 }, { 1, 4, 2 },
-    };
+    } };
 
     std::string Num(int value)
     {
         return std::to_string(value);
+    }
+
+    std::string GoodName(int good)
+    {
+        return std::string{ GOODS[static_cast<std::size_t>(good)].name };
     }
 }
 
@@ -72,9 +69,9 @@ private:
     std::vector<PortInfo> ports_;
     std::unique_ptr<BaseShip> ship_;
     std::unique_ptr<Captain> captain_;
-    std::array<int, GOODS_COUNT> cargo_{};
+    Hold cargo_{};
     std::array<double, GOODS_COUNT> noise_{};
-    std::vector<std::string> notes_;
+    Journal notes_{ 6 };
     std::mt19937 rng_{ std::random_device{}() };
     int hull_{ 0 };
     int hullMax_{ 0 };
@@ -141,16 +138,13 @@ private:
 
     void NewNoise()
     {
-        for (double& n : noise_)
-        {
-            n = 0.88 + 0.24 * Chance();
-        }
+        std::ranges::generate(noise_, [this] { return 0.88 + 0.24 * Chance(); });
     }
 
     int Price(int good) const
     {
-        const double raw = GOODS[good].basePrice * ports_[static_cast<std::size_t>(port_)].mod[static_cast<std::size_t>(good)]
-                           * noise_[static_cast<std::size_t>(good)];
+        const auto index = static_cast<std::size_t>(good);
+        const double raw = GOODS[index].basePrice * ports_[static_cast<std::size_t>(port_)].mod[index] * noise_[index];
         return std::max(1, static_cast<int>(std::lround(raw)));
     }
 
@@ -161,23 +155,15 @@ private:
 
     int DaysBetween(int from, int to) const
     {
-        for (const Link& link : LINKS)
-        {
-            if ((link.a == from && link.b == to) || (link.a == to && link.b == from))
-            {
-                return link.days;
-            }
-        }
-        return 0;
+        const auto found = std::ranges::find_if(LINKS, [from, to](const Link& link) {
+            return (link.a == from && link.b == to) || (link.a == to && link.b == from);
+        });
+        return found == LINKS.end() ? 0 : found->days;
     }
 
     void Note(const std::string& text)
     {
-        notes_.push_back("день " + Num(day_) + ": " + text);
-        if (notes_.size() > 6)
-        {
-            notes_.erase(notes_.begin());
-        }
+        notes_.Add("день " + Num(day_) + ": " + text);
     }
 
     void Error(const std::string& className, const std::string& message)
@@ -188,21 +174,18 @@ private:
     // Убрать лишние тонны из учёта по товарам, если судно потеряло груз.
     void SyncCargoToShip()
     {
-        while (std::accumulate(cargo_.begin(), cargo_.end(), 0) > ship_->GetCurrentCargo())
+        while (TotalTons(cargo_) > ship_->GetCurrentCargo())
         {
-            *std::max_element(cargo_.begin(), cargo_.end()) -= 1;
+            *std::ranges::max_element(cargo_) -= 1;
         }
     }
 
     int LoseCargoPercent(int percent)
     {
-        int lost = 0;
-        for (int& tons : cargo_)
-        {
-            const int part = tons * percent / 100;
-            tons -= part;
-            lost += part;
-        }
+        const int before = TotalTons(cargo_);
+        std::ranges::transform(cargo_, cargo_.begin(),
+                               [percent](int tons) { return tons - tons * percent / 100; });
+        const int lost = before - TotalTons(cargo_);
         ship_->UnloadCargo(lost);
         return lost;
     }
@@ -227,7 +210,7 @@ private:
             std::cout << "    " << ui::SEA << line << ui::RESET << "\n";
         }
         std::cout << "\n    " << ui::BOLD << ui::AMBER << "М О Р С К О Й   Т О Р Г О В Е Ц" << ui::RESET
-                  << "\n    " << ui::GRAY << "лабораторная работа 5 · полиморфизм" << ui::RESET << "\n\n";
+                  << "\n    " << ui::GRAY << "лабораторная работа 7 · контейнеры и лямбды" << ui::RESET << "\n\n";
     }
 
     void ShowRules()
@@ -295,7 +278,7 @@ private:
         captain_ = std::make_unique<Captain>(captainName, std::make_unique<PushOnTactic>());
         hull_ = hullMax_;
         cargo_.fill(0);
-        notes_.clear();
+        notes_.Clear();
         gold_ = 400;
         day_ = 1;
         provisions_ = 12;
@@ -337,10 +320,11 @@ private:
         std::vector<std::string> market;
         market.push_back(ui::Paint(ui::Pad("№ Товар", 22) + ui::Pad("Цена", 8, true) + ui::Pad("Продажа", 10, true)
                                        + ui::Pad("На борту", 12, true), ui::GRAY));
-        for (int g = 0; g < GOODS_COUNT; ++g)
+        for (int g = 0; g < GOODS_MENU; ++g)
         {
-            std::string name = Num(g + 1) + " " + GOODS[g].name;
-            if (GOODS[g].contraband)
+            const GoodInfo& good = GOODS[static_cast<std::size_t>(g)];
+            std::string name = Num(g + 1) + " " + std::string{ good.name };
+            if (good.contraband)
             {
                 name += here.port->BansContraband() ? ui::Paint(" (запрет)", ui::RED) : ui::Paint(" (контрабанда)", ui::GRAY);
             }
@@ -351,10 +335,7 @@ private:
         ui::Box(market, WIDTH, ui::SEA, "Рынок");
 
         std::vector<std::string> journal;
-        for (const std::string& note : notes_)
-        {
-            journal.push_back(note);
-        }
+        std::ranges::copy(notes_.Entries(), std::back_inserter(journal));
         if (journal.empty())
         {
             journal.push_back(ui::Paint("записей пока нет", ui::GRAY));
@@ -398,7 +379,7 @@ private:
 
     void Buy()
     {
-        const int good = ui::ReadInt("Что купить? (1-4, 0 — отмена):", 0, GOODS_COUNT) - 1;
+        const int good = ui::ReadInt("Что купить? (1-4, 0 — отмена):", 0, GOODS_MENU) - 1;
         if (good < 0)
         {
             return;
@@ -425,12 +406,12 @@ private:
         }
         gold_ -= cost;
         cargo_[static_cast<std::size_t>(good)] += tons;
-        Note("куплено " + Num(tons) + " т «" + GOODS[good].name + "» за " + Num(cost));
+        Note("куплено " + Num(tons) + " т «" + GoodName(good) + "» за " + Num(cost));
     }
 
     void Sell()
     {
-        const int good = ui::ReadInt("Что продать? (1-4, 0 — отмена):", 0, GOODS_COUNT) - 1;
+        const int good = ui::ReadInt("Что продать? (1-4, 0 — отмена):", 0, GOODS_MENU) - 1;
         if (good < 0)
         {
             return;
@@ -438,7 +419,7 @@ private:
         const int onBoard = cargo_[static_cast<std::size_t>(good)];
         if (onBoard == 0)
         {
-            Note(ui::Paint("На борту нет товара «" + std::string{ GOODS[good].name } + "»", ui::RED));
+            Note(ui::Paint("На борту нет товара «" + GoodName(good) + "»", ui::RED));
             return;
         }
         const int tons = std::min(onBoard, ui::ReadInt("Сколько тонн? (0 — отмена, 999 — всё):", 0, 999));
@@ -446,7 +427,7 @@ private:
         {
             return;
         }
-        const CargoLot lot{ GOODS[good].name, tons, GOODS[good].contraband };
+        const CargoLot lot{ GoodName(good), tons, GOODS[static_cast<std::size_t>(good)].contraband };
         try
         {
             ports_[static_cast<std::size_t>(port_)].port->CheckAcceptable(lot);   // правило 9
@@ -460,7 +441,7 @@ private:
         cargo_[static_cast<std::size_t>(good)] -= tons;
         const int income = SellPrice(good) * tons;
         gold_ += income;
-        Note(ui::Paint("продано " + Num(tons) + " т «" + GOODS[good].name + "» за " + Num(income), ui::GREEN));
+        Note(ui::Paint("продано " + Num(tons) + " т «" + GoodName(good) + "» за " + Num(income), ui::GREEN));
     }
 
     void Services()
@@ -529,12 +510,10 @@ private:
     {
         std::vector<int> targets;
         std::vector<std::string> lines;
-        for (const Link& link : LINKS)
+        // Представление: только маршруты из текущего порта, без копирования.
+        const auto fromHere = [this](const Link& link) { return link.a == port_ || link.b == port_; };
+        for (const Link& link : LINKS | std::views::filter(fromHere))
         {
-            if (link.a != port_ && link.b != port_)
-            {
-                continue;
-            }
             const int to = link.a == port_ ? link.b : link.a;
             const PortInfo& info = ports_[static_cast<std::size_t>(to)];
             targets.push_back(to);
