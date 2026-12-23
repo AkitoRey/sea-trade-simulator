@@ -12,6 +12,7 @@ public enum NoteKind { Info, Good, Bad, Warn }
 public enum PirateAction { Fire, Flee, Pay, Barter, Parley }
 
 public enum CustomsAction { PayFine, Bribe, Resist }
+public enum Difficulty { Cabin, Captain, Wolf }
 
 public record GoodInfo(string Name, int BasePrice, bool Contraband);
 
@@ -40,7 +41,7 @@ public sealed record CustomsEvent(
     double BribeChance, double ResistChance, bool CanFire) : VoyageEvent;
 
 /// <summary>Вариант ответа на шторм: тактика капитана и что она даст.</summary>
-public record StormOption(int Index, string TacticName, StormOutcome Outcome);
+public record StormOption(int Index, string TacticName, StormOutcome Outcome, string Hint);
 
 /// <summary>
 /// Событие мира: на время меняет спрос на товар (или на все товары) в порту либо усиливает патрули.
@@ -59,7 +60,19 @@ public sealed record CustomsRisk(int BannedInHold, int BannedInStash, int Search
 
 public partial class GameEngine
 {
-    public const int Goal = 4500;
+    public Difficulty Level { get; private set; } = Difficulty.Captain;
+    public static string LevelName(Difficulty level) => level switch
+    {
+        Difficulty.Cabin => "Юнга",
+        Difficulty.Wolf => "Морской волк",
+        _ => "Капитан",
+    };
+    public static double DebtFactor(Difficulty level) => level switch { Difficulty.Cabin => 0.75, Difficulty.Wolf => 1.3, _ => 1.0 };
+    private static int LevelGold(Difficulty level) => level switch { Difficulty.Cabin => 500, Difficulty.Wolf => 350, _ => StartGold };
+
+    /// <summary>Уровень розыска 0–3 по подозрению стражи.</summary>
+    public int Wanted => Suspicion >= 80 ? 3 : Suspicion >= 55 ? 2 : Suspicion >= 30 ? 1 : 0;
+    public string WantedName => Wanted switch { 3 => "охота Веры Кассель", 2 => "в розыске", 1 => "на примете", _ => "спокойно" };
     public const int MaxDay = 45;
     public const int ProvPrice = 10;
     public const int AmmoBatch = 5;
@@ -201,10 +214,12 @@ public partial class GameEngine
     public static IReadOnlyList<int> BannedGoods(int port) => BannedByPort[port];
 
     // ---------- новая игра ----------
-    public void StartNewGame(ShipKind kind, string shipName, string captainName)
+    public void StartNewGame(ShipKind kind, string shipName, string captainName, Difficulty level = Difficulty.Captain)
     {
         Port home = _ports[0].Port;
         Kind = kind;
+        Level = level;
+        _skipCustoms = false;
         switch (kind)
         {
             case ShipKind.Sloop:
@@ -231,7 +246,7 @@ public partial class GameEngine
         Array.Clear(_bid);
         _journal.Clear();
         _events.Clear();
-        Gold = StartGold;
+        Gold = LevelGold(level);
         Day = 1;
         Provisions = StartProvisions;
         PortIndex = 0;
@@ -612,6 +627,7 @@ public partial class GameEngine
             pirateP = 0;
             _escorted = false;
         }
+        double patrolP = PatrolChance();
         double seaP = SeaChance;
         double roll = _rng.NextDouble();
         if (roll < stormP)
@@ -625,7 +641,11 @@ public partial class GameEngine
             double esc = Math.Clamp(0.9 - 0.1 * Ship.Draft + (Has(Upgrade.Sails) ? 0.10 : 0), 0.05, 0.95);
             Pending = new PirateEvent(strength, esc, 60 + strength, widow);
         }
-        else if (roll < stormP + pirateP + seaP)
+        else if (roll < stormP + pirateP + patrolP)
+        {
+            Pending = MakePatrol();
+        }
+        else if (roll < stormP + pirateP + patrolP + seaP)
         {
             Pending = MakeSeaEvent();
         }
@@ -658,7 +678,14 @@ public partial class GameEngine
         for (int i = 0; i < 3; i++)
         {
             Captain.Tactic = MakeTactic(i);
-            options.Add(new StormOption(i, Captain.Tactic.Name, Captain.Evaluate(Ship, storm.Power)));
+            StormOutcome expected = Captain.Evaluate(Ship, storm.Power);
+            (int min, int max) = StormRange(expected.CargoLostPercent);
+            bool reefs = i == 0;
+            int worst = StormDamage(max, storm.Power) + (reefs ? ReefDamage : 0);
+            string hint = $"груз −{min}…{max}%, корпус −{StormDamage(min, storm.Power)}…{worst}, суток +{expected.DaysLost}"
+                          + (reefs ? ", можно налететь на рифы" : "")
+                          + (worst >= Hull ? " — МОЖНО УТОНУТЬ" : "");
+            options.Add(new StormOption(i, Captain.Tactic.Name, expected, hint));
         }
         return options;
     }
@@ -671,12 +698,16 @@ public partial class GameEngine
         }
         Captain.Tactic = MakeTactic(tacticIndex);
         StormOutcome outcome = Captain.Evaluate(Ship, storm.Power);
-        int lost = LoseCargoPercent(outcome.CargoLostPercent);
-        Hull = Math.Max(0, Hull - (outcome.CargoLostPercent / 6 + 1));
+        (int min, int max) = StormRange(outcome.CargoLostPercent);
+        int percent = _rng.Next(min, max + 1);
+        int lost = LoseCargoPercent(percent);
+        int damage = StormDamage(percent, storm.Power);
         if (tacticIndex == 0 && _rng.NextDouble() < 0.35)
         {
-            Hull = Math.Max(0, Hull - 10);   // напролом: риск удара о рифы
+            damage += ReefDamage;   // напролом: риск удара о рифы
         }
+        Hull = Math.Max(0, Hull - damage);
+
         if (outcome.DaysLost > 0)
         {
             AdvanceDays(outcome.DaysLost);
@@ -693,6 +724,17 @@ public partial class GameEngine
     /// Ответ на пиратов. Если нечем стрелять (OutOfAmmunitionException), возвращает Ok = false,
     /// событие остаётся, и игрок выбирает другое решение.
     /// </summary>
+    private const int ReefDamage = 25;
+
+    // Побитое судно набирает воду: груз страдает сильнее.
+    private (int Min, int Max) StormRange(int expected)
+    {
+        int extra = Hull < HullMax * 0.4 ? 15 : 0;
+        return (Math.Clamp(expected / 2 + extra, 0, 100), Math.Clamp(expected * 3 / 2 + extra, 0, 100));
+    }
+
+    private static int StormDamage(int percent, int power) => percent / 4 + power;
+
     public ActionResult ResolvePirates(PirateAction action)
     {
         if (Pending is not PirateEvent pirates)
@@ -1009,10 +1051,11 @@ public partial class GameEngine
     private void FinishVoyage()
     {
         CheckEnd();
-        if (!IsOver)
+        if (!IsOver && !_skipCustoms)
         {
             Customs();
         }
+        _skipCustoms = false;
         CheckEnd();
     }
 

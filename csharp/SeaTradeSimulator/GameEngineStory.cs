@@ -19,7 +19,7 @@ public sealed record UpgradeInfo(Upgrade Id, string Name, int Price, string Desc
 public partial class GameEngine
 {
     /// <summary>График долга: к какому дню и сколько. Последняя часть закрывается расчётом.</summary>
-    public static readonly (int Day, int Amount)[] Installments = { (10, 300), (20, 600), (30, 900), (45, 2700) };
+    public static readonly (int Day, int Amount)[] Installments = { (10, 300), (20, 600), (30, 900), (45, 2400) };
     public const int LateDays = 5;          // отсрочка после первой просрочки
     public const int LateHullDamage = 30;
     public static int FinalGrace = 3;          // если деньги собраны, Грэй ждёт ещё столько суток после срока
@@ -45,7 +45,10 @@ public partial class GameEngine
 
     /// <summary>Есть ли ещё промежуточный взнос (последняя часть платится при расчёте).</summary>
     public bool HasInstallment => InstallmentsPaid < Installments.Length - 1;
-    public int NextPayment => Installments[InstallmentsPaid].Amount + _surcharge;
+    public int Part(int i) => (int)Math.Round(Installments[i].Amount * DebtFactor(Level) / 50) * 50;
+    public int Goal => Enumerable.Range(0, Installments.Length).Sum(Part);
+    public string Schedule => string.Join(", ", Enumerable.Range(0, Installments.Length).Select(i => $"{Part(i)} к {Installments[i].Day}-м суткам"));
+    public int NextPayment => Part(InstallmentsPaid) + _surcharge;
     public int NextPaymentDay => Installments[InstallmentsPaid].Day + _extraDays;
     public StoryPath Pledge { get; private set; }
     public StoryPath EndingPath { get; private set; }
@@ -90,7 +93,7 @@ public partial class GameEngine
             "Начните с «Солёного якоря» в Лунной Гавани: хозяин, Борис Марен по прозвищу Крюк, знает, где платят. " +
             "Только держитесь подальше от Веры Кассель из Штормграда. Она читает чужие трюмы лучше, чем свои бумаги.\n\n" +
             "Платить будете частями: " +
-            string.Join(", ", Installments.Select(p => $"{p.Amount} к {p.Day}-м суткам")) + ". " +
+            Schedule + ". " +
             "Просрочите раз, пришлю людей. Просрочите дважды, заберу корабль. " +
             $"Команде платите сами: {DailyWage} золотых за сутки в море.\n\n" +
             "Деньги несите мне в Порт-контору Лунной Гавани.\n\nЭ. Грэй"));
@@ -144,7 +147,7 @@ public partial class GameEngine
             Finish(false, $"Вторая просрочка: люди Грэя забрали корабль. Выплачено {PaidToGrey} из {Goal}.");
             return;
         }
-        _surcharge = Installments[InstallmentsPaid].Amount / 10;
+        _surcharge = Part(InstallmentsPaid) / 10;
         _extraDays = Day - Installments[InstallmentsPaid].Day + LateDays;
         Hull = Math.Max(1, Hull - LateHullDamage);
         ChangeSuspicion(15);
@@ -358,9 +361,16 @@ public partial class GameEngine
     public int EffectiveFirepower => Armed == null ? 0 : Armed.Firepower + (Has(Upgrade.Cannons) ? CannonBonus : 0);
 
     /// <summary>Сутки в пути с учётом парусов.</summary>
+    /// <summary>Корпус разбит больше чем наполовину: любой переход на сутки дольше.</summary>
+    public bool Damaged => Hull * 2 < HullMax;
+
     public int TravelDays(int from, int to)
     {
         int d = DaysBetween(from, to);
-        return d >= 3 && Has(Upgrade.Sails) ? d - 1 : d;
+        if (d == 0)
+            return 0;
+        if (d >= 3 && Has(Upgrade.Sails))
+            d--;
+        return Damaged ? d + 1 : d;
     }
 }

@@ -84,8 +84,8 @@ public partial class Hud : PanelContainer
 
         _gold.Text = _game.HasInstallment
             ? $"{_game.Gold} · взнос {_game.NextPayment} до дня {_game.NextPaymentDay}"
-            : $"{_game.Progress} / {GameEngine.Goal}";
-        Gui.SetBar(_goldBar, Math.Min(_game.Progress, GameEngine.Goal), GameEngine.Goal);
+            : $"{_game.Progress} / {_game.Goal}";
+        Gui.SetBar(_goldBar, Math.Min(_game.Progress, _game.Goal), _game.Goal);
 
         _prov.Text = $"{_game.Provisions} ед.";
         Gui.SetBar(_provBar, _game.Provisions, 30);

@@ -8,7 +8,9 @@ namespace SeaTrade;
 /// <summary>Стартовое меню: заставка, выбор судна, имена судна и капитана.</summary>
 public partial class StartMenu : CanvasLayer
 {
-    public event Action<ShipKind, string, string> StartRequested;
+    public event Action<ShipKind, string, string, Difficulty> StartRequested;
+    private Difficulty _level = Difficulty.Captain;
+    private readonly Dictionary<Difficulty, Button> _levelButtons = new();
 
     private record Card(ShipKind Kind, string Title, string Stats, string Info);
 
@@ -19,7 +21,7 @@ public partial class StartMenu : CanvasLayer
         new(ShipKind.Frigate, "Военный фрегат", "трюм 20 т · тайник 8 т · осадка 4 · корпус 140",
             "Мощь залпа 54, 6 залпов. Отобьётся от большинства пиратов."),
         new(ShipKind.Galleon, "Тяжёлый галеон", "трюм 40 т · тайник 6 т · осадка 7 · корпус 180",
-            "Мощь залпа 128, 10 залпов. Огромный трюм, но в мелкие порты (Тихая Бухта, Призрачный Рейд) не войдёт."),
+            "Мощь залпа 128, 10 залпов. Огромный трюм, в мелких портах встаёт на рейде и платит за шлюпки."),
     };
 
     private ShipKind _selected = ShipKind.Frigate;
@@ -50,7 +52,7 @@ public partial class StartMenu : CanvasLayer
         Gui.Outline(title, 14);
         column.AddChild(title);
 
-        Label subtitle = Gui.Text("Верните долг Грэю: 4500 золота частями за 45 суток. Выберите судно.", 22, Gui.Cream);
+        Label subtitle = Gui.Text("Верните долг Грэю: частями за 45 суток. Выберите судно.", 22, Gui.Cream);
         subtitle.HorizontalAlignment = HorizontalAlignment.Center;
         Gui.Outline(subtitle, 8);
         column.AddChild(subtitle);
@@ -74,6 +76,20 @@ public partial class StartMenu : CanvasLayer
         names.AddChild(Gui.Text("Капитан:", 20));
         _captainName = NameEdit("Беринг");
         names.AddChild(_captainName);
+
+        var levels = new HBoxContainer();
+        levels.AddThemeConstantOverride("separation", 12);
+        levels.Alignment = BoxContainer.AlignmentMode.Center;
+        column.AddChild(levels);
+        levels.AddChild(Gui.Text("Сложность:", 20));
+        foreach (Difficulty level in new[] { Difficulty.Cabin, Difficulty.Captain, Difficulty.Wolf })
+        {
+            Difficulty chosen = level;
+            Button button = Gui.Btn(GameEngine.LevelName(level), () => SelectLevel(chosen), 18);
+            _levelButtons[level] = button;
+            levels.AddChild(button);
+        }
+        SelectLevel(_level);
 
         var buttons = new HBoxContainer();
         buttons.AddThemeConstantOverride("separation", 16);
@@ -129,11 +145,22 @@ public partial class StartMenu : CanvasLayer
         }
     }
 
+    private void SelectLevel(Difficulty level)
+    {
+        _level = level;
+        foreach (var pair in _levelButtons)
+        {
+            bool on = pair.Key == level;
+            pair.Value.Text = (on ? "● " : "") + GameEngine.LevelName(pair.Key);
+            pair.Value.Modulate = on ? Colors.White : new Color(1f, 1f, 1f, 0.55f);
+        }
+    }
+
     private void OnStart()
     {
         string ship = string.IsNullOrWhiteSpace(_shipName.Text) ? "Ласточка" : _shipName.Text.Trim();
         string captain = string.IsNullOrWhiteSpace(_captainName.Text) ? "Беринг" : _captainName.Text.Trim();
-        StartRequested?.Invoke(_selected, ship, captain);
+        StartRequested?.Invoke(_selected, ship, captain, _level);
     }
 
     private void ShowRules()
@@ -149,8 +176,10 @@ public partial class StartMenu : CanvasLayer
             "• Подозрение растёт после находок; слухи в барах подсказывают, где скоро изменятся цены.\n" +
             "• Галеон в мелком порту встаёт на рейде: шлюпки стоят 40 золота.\n" +
             "• Провизия тратится каждые сутки в пути, корпус чинят в порту.\n" +
-            "• Стартовый капитал: 400 золота.\n" +
-            "• Сюжет в трёх главах (1–15, 16–30, 31+ сутки). Долг платится частями в Порт-конторе Лунной Гавани: 300 к 10-м, 600 к 20-м, 900 к 30-м и 2700 к 45-м суткам. Вторая просрочка: конец игры. Команде платят за каждые сутки в море.\n" +
+            "• Стартовый капитал: 400 золота (юнга 500, морской волк 350).\n" +
+            "• Сюжет в трёх главах (1–15, 16–30, 31+ сутки). Долг платится частями в Порт-конторе Лунной Гавани: к 10, 20, 30 и 45-м суткам (суммы зависят от сложности). Вторая просрочка: конец игры. Команде платят за каждые сутки в море.\n" +
+            "• Розыск растёт после находок: чем он выше, тем чаще патрули в море.\n" +
+            "• Разбитый больше чем наполовину корабль идёт на сутки дольше и может утонуть в шторм.\n" +
             "• Собрать деньги мало: нужно вернуться в Лунную Гавань и расплатиться в Порт-конторе (если деньги собраны, Грэй ждёт ещё 3 суток после срока).\n" +
             "• В главе III выберите путь: честный капитан (Борис), «Чёрная Вдова» (Элиза) или сделка со стражей (Вера). От пути зависит концовка.\n" +
             "• На верфи есть улучшения корабля: корпус, паруса, тайник, орудия. Каждое покупается один раз.\n" +

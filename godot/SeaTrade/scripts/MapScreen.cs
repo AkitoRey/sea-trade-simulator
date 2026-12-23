@@ -403,6 +403,7 @@ public partial class MapScreen : Node2D
 			else
 			{
 				text = $"Плыть в {name}: {days} сут., провизии {_game.Provisions}";
+				if (_game.Damaged) text += " (корпус разбит: +1 сутки)";
 				if (_game.Provisions < days) text += " — не хватит!";
 				else if (_game.NeedsLighters(_hover)) text += $" — рейд, шлюпки {GameEngine.LighterFee} золота";
 
@@ -612,7 +613,7 @@ public partial class MapScreen : Node2D
 		{
 			int index = option.Index;
 			choices.Add(new Modal.Choice(
-				$"{option.TacticName}  —  потеря груза {option.Outcome.CargoLostPercent}%, суток {option.Outcome.DaysLost}",
+				$"{option.TacticName}\n{option.Hint}",
 				() =>
 				{
 					ActionResult r = _game.ResolveStorm(index);
@@ -777,7 +778,8 @@ public partial class MapScreen : Node2D
 			$"    шанс обыска в портах +{(int)Math.Round(0.3 * s)}%, шанс найти тайник {_game.RiskAt(_game.PortIndex).StashFindPercent}%\n" +
 			"    спадает на 1 за сутки; можно «подмазать» стражу в порт-конторе\n\n" +
 			"Доверие ключевых людей:\n" + TrustLines() + "\n\n" +
-			$"{GameEngine.ChapterName(_game.Chapter)}. Долг: собрано {_game.Progress} из {GameEngine.Goal}" +
+			$"{GameEngine.ChapterName(_game.Chapter)}. Долг: собрано {_game.Progress} из {_game.Goal}" +
+			$"\nРозыск: {_game.WantedName} · сложность: {GameEngine.LevelName(_game.Level)}" +
 			(_game.HasInstallment ? $"\nСледующий взнос: {_game.NextPayment} до {_game.NextPaymentDay}-х суток" : "") +
 			$"\nЖалованье команде: {_game.DailyWage} за сутки в море" + "\n" +
 			$"Выбранный путь: {(_game.Pledge switch { StoryPath.Honest => "честный капитан", StoryPath.Widow => "«Чёрная Вдова»", StoryPath.Deal => "сделка со стражей", _ => "пока не выбран" })}";

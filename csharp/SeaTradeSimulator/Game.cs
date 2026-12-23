@@ -8,7 +8,7 @@ namespace SeaTradeSimulator;
 public class Game
 {
     private const int Width = 76;
-    private const int Goal = GameEngine.Goal;
+    private int Goal => _game.Goal;
     private const int MaxDay = GameEngine.MaxDay;
     private const int GoodsCount = GameEngine.GoodsCount;
     private const int ProvPrice = GameEngine.ProvPrice;
@@ -81,7 +81,7 @@ public class Game
         Ui.Clear();
         Ui.Box(new[]
         {
-            $"Накопите {Ui.Paint(Goal.ToString(), Ui.Amber)} золота за {MaxDay} суток.",
+            $"Верните долг Грэю за {MaxDay} суток.",
             "",
             "• Покупайте товар там, где он дёшев, и продавайте там, где дорог.",
             "• Выходите в плавание по маршрутам между портами.",
@@ -95,9 +95,11 @@ public class Game
             "• По портам ходят слухи: по ним видно, где вырастет или упадёт спрос.",
             "• Галеон в мелком порту встаёт на рейде: шлюпки стоят 40 золота.",
             "• Провизия тратится каждые сутки в пути, корпус чинят в порту.",
-            "• Стартовый капитал: 400 золота.",
-            "• Сюжет в трёх главах (1–15, 16–30, 31+ сутки). Долг платится частями: 300 к 10-м, 600 к 20-м, 900 к 30-м суткам",
-            "  и 2700 к 45-м, в Порт-конторе Лунной Гавани. Вторая просрочка: конец игры.",
+            "• Стартовый капитал: 400 золота (юнга 500, морской волк 350).",
+            "• Сюжет в трёх главах (1–15, 16–30, 31+ сутки). Долг платится частями в Порт-конторе",
+            "  Лунной Гавани к 10, 20, 30 и 45-м суткам. Вторая просрочка: конец игры.",
+            "• Розыск растёт после находок: чем он выше, тем чаще патрули в море.",
+            "• Разбитый больше чем наполовину корабль идёт на сутки дольше и может утонуть в шторм.",
             "• Команде платят за каждые сутки в море: чем больше судно, тем дороже.",
             "• Мало собрать деньги: нужно вернуться в Лунную Гавань и расплатиться (пункт «Дела»).",
             "  Если деньги собраны, Грэй ждёт ещё 3 суток после срока.",
@@ -123,7 +125,7 @@ public class Game
             "",
             Ui.Paint("[3] Тяжёлый галеон", Ui.Bold),
             "    трюм 40 т · тайник 6 т · осадка 7 · корпус 180 · мощь залпа 128",
-            "    огромный трюм, но в мелкие порты не войдёт",
+            "    огромный трюм, в мелких портах платит за шлюпки",
             "",
             Ui.Paint("[0] Назад", Ui.Gray),
         }, Width, Ui.Amber, "Выберите судно");
@@ -135,8 +137,16 @@ public class Game
         string shipName = Ui.ReadLine("Название судна (Enter — «Ласточка»):", "Ласточка");
         string captainName = Ui.ReadLine("Имя капитана (Enter — «Беринг»):", "Беринг");
 
+        Ui.Box(new List<string>
+        {
+            Ui.Paint("[1]", Ui.Amber) + " Юнга: долг меньше на четверть, патрулей мало",
+            Ui.Paint("[2]", Ui.Amber) + " Капитан: как задумано",
+            Ui.Paint("[3]", Ui.Amber) + " Морской волк: долг больше на треть, денег меньше, патрулей больше",
+        }, Width, Ui.Amber, "Сложность");
+        int level = Ui.ReadInt("Сложность:", 1, 3);
+
         _game = new GameEngine();
-        _game.StartNewGame((ShipKind)(kind - 1), shipName, captainName);
+        _game.StartNewGame((ShipKind)(kind - 1), shipName, captainName, (Difficulty)(level - 1));
         return true;
     }
 
@@ -624,7 +634,8 @@ public class Game
         foreach (StormOption option in _game.StormOptions())
         {
             lines.Add($"{Ui.Paint($"[{option.Index + 1}]", Ui.Amber)} {Ui.Pad(option.TacticName, 22)}" +
-                      $"потеря груза {option.Outcome.CargoLostPercent}%, суток {option.Outcome.DaysLost}");
+                      "");
+            lines.Add("      " + option.Hint);
         }
         Ui.Box(lines, Width, Ui.Red, "Шторм!");
         int choice = Ui.ReadInt("Тактика:", 1, 3);

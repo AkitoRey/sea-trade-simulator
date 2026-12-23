@@ -119,6 +119,9 @@ public partial class GameEngine
 
         switch (ev.Id)
         {
+            case "patrol":
+                text = ResolvePatrol(option, out kind);
+                break;
             case "derelict":
                 if (option == 1) { text = "корабль остался за кормой"; break; }
                 AdvanceDays(1);
@@ -358,6 +361,120 @@ public partial class GameEngine
             FinishVoyage();
         }
         return new ActionResult(true, text);
+    }
+
+    // ---------- патруль ----------
+    private bool _skipCustoms;     // патруль уже разобрался с нами: в порту повторно не обыскивают
+    private int _patrolBribe;
+
+    private static bool IsContraband(int good) => Goods[good].Contraband;
+    private int ContrabandIn(int[] place) => Enumerable.Range(0, GoodsCount).Where(IsContraband).Sum(g => place[g]);
+
+    private double PatrolChance()
+    {
+        double chance = Wanted switch
+        {
+            0 => ContrabandIn(_cargo) + ContrabandIn(_stash) > 0 ? 0.07 : 0,
+            1 => 0.15,
+            2 => 0.25,
+            _ => 0.35,
+        };
+        return chance * (Level == Difficulty.Cabin ? 0.6 : Level == Difficulty.Wolf ? 1.3 : 1.0);
+    }
+
+    private double PatrolEscapeChance() =>
+        Math.Clamp(0.9 - 0.08 * Ship.Draft + (Has(Upgrade.Sails) ? 0.10 : 0) - 0.08 * Wanted, 0.1, 0.9);
+
+    private SeaEvent MakePatrol()
+    {
+        int hold = ContrabandIn(_cargo);
+        _patrolBribe = 40 + 40 * Wanted + 8 * hold;
+        bool vera = Wanted == 3;
+        string text = vera
+            ? "Катер под личным вымпелом Веры Кассель. Она знает ваш корабль, и её люди денег не берут."
+            : "Сторожевой катер приказывает лечь в дрейф. В море стража считает контрабандой весь шёлк, порох, реликвии, настойки и камни.";
+        text += $" Ваш розыск: {WantedName}.";
+        return new SeaEvent("patrol", "Патруль!", text, new[]
+        {
+            new SeaOption("Принять досмотр", hold + ContrabandIn(_stash) == 0
+                ? "прятать нечего: подозрение спадёт" : "трюм проверят, тайник могут не найти"),
+            new SeaOption($"Дать взятку {_patrolBribe}", vera ? "не берут" : "могут и не взять", !vera && Gold >= _patrolBribe),
+            new SeaOption("Уходить на всех парусах", $"шанс {(int)Math.Round(PatrolEscapeChance() * 100)}%, иначе обстрел"),
+            new SeaOption("Выбросить груз за борт", $"потеряете {hold} т из трюма, улик не будет", hold > 0),
+        });
+    }
+
+    private string ResolvePatrol(int option, out NoteKind kind)
+    {
+        _skipCustoms = true;
+        kind = NoteKind.Warn;
+        switch (option)
+        {
+            case 1:
+                Gold -= _patrolBribe;
+                if (_rng.NextDouble() < 0.85 - 0.15 * Wanted)
+                {
+                    ChangeSuspicion(4);
+                    return $"патруль взял {_patrolBribe} и отвернул: груз при вас";
+                }
+                ChangeSuspicion(10);
+                return "деньги взяли, а досмотр всё равно устроили: " + PatrolSearch(1, out kind);
+            case 2:
+                if (_rng.NextDouble() < PatrolEscapeChance())
+                {
+                    ChangeSuspicion(10);
+                    ChangeFame(3);
+                    return "оторвались от патруля, но ваши паруса запомнили";
+                }
+                Hull = Math.Max(0, Hull - 20);
+                ChangeSuspicion(15);
+                return $"догнали и дали залп (корпус {Hull}/{HullMax}): " + PatrolSearch(2, out kind);
+            case 3:
+                var dumped = new List<SeizedItem>();
+                foreach (int g in Enumerable.Range(0, GoodsCount).Where(g => IsContraband(g) && _cargo[g] > 0))
+                    dumped.Add(new SeizedItem(g, _cargo[g], false));
+                TakeAway(dumped);
+                string rest = ContrabandIn(_stash) > 0 ? "; тайник " + PatrolSearch(1, out kind) : "; патруль ничего не нашёл";
+                return "груз ушёл за борт" + rest;
+            default:
+                return PatrolSearch(1, out kind);
+        }
+    }
+
+    private string PatrolSearch(int fineMultiplier, out NoteKind kind)
+    {
+        var items = new List<SeizedItem>();
+        bool stashFound = ContrabandIn(_stash) > 0 && _rng.Next(100) < StashFindPercent();
+        foreach (int g in Enumerable.Range(0, GoodsCount).Where(IsContraband))
+        {
+            if (_cargo[g] > 0)
+                items.Add(new SeizedItem(g, _cargo[g], false));
+            if (stashFound && _stash[g] > 0)
+                items.Add(new SeizedItem(g, _stash[g], true));
+        }
+
+        if (items.Count == 0)
+        {
+            ChangeSuspicion(-12);
+            kind = NoteKind.Good;
+            return "досмотр ничего не нашёл, подозрение спадает";
+        }
+
+        int value = items.Sum(i => (int)Math.Round(MarketPrice(i.Good) * i.Tons));
+        int fine = Math.Min(Gold, value * 30 * fineMultiplier / 100);
+        Gold -= fine;
+        TakeAway(items);
+        ChangeSuspicion(15);
+        ChangeFame(3);
+        kind = NoteKind.Bad;
+        return $"контрабанду конфисковали, штраф {fine}";
+    }
+
+    // Убирает груз с борта и проваливает «незаметные» заказы на него.
+    private void TakeAway(List<SeizedItem> items)
+    {
+        if (items.Count > 0)
+            Seize(new CustomsEvent(items, 0, 0, 0, 0, 0, false));
     }
 
     private void AddCargo(int good, int tons)
