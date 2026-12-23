@@ -82,7 +82,9 @@ public partial class Hud : PanelContainer
         _day.Text = $"{_game.Day} / {GameEngine.MaxDay}";
         Gui.SetBar(_dayBar, _game.Day, GameEngine.MaxDay);
 
-        _gold.Text = $"{_game.Progress} / {GameEngine.Goal}";
+        _gold.Text = _game.HasInstallment
+            ? $"{_game.Gold} · взнос {_game.NextPayment} до дня {_game.NextPaymentDay}"
+            : $"{_game.Progress} / {GameEngine.Goal}";
         Gui.SetBar(_goldBar, Math.Min(_game.Progress, GameEngine.Goal), GameEngine.Goal);
 
         _prov.Text = $"{_game.Provisions} ед.";

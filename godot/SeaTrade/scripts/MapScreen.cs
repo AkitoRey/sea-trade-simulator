@@ -404,7 +404,7 @@ public partial class MapScreen : Node2D
 			{
 				text = $"Плыть в {name}: {days} сут., провизии {_game.Provisions}";
 				if (_game.Provisions < days) text += " — не хватит!";
-				else if (_game.Ship.Draft > _game.Ports[_hover].Depth) text += " — мелко для вашего судна!";
+				else if (_game.NeedsLighters(_hover)) text += $" — рейд, шлюпки {GameEngine.LighterFee} золота";
 
 				CustomsRisk risk = _game.RiskAt(_hover);
 				if (risk.BannedInHold + risk.BannedInStash > 0)
@@ -778,7 +778,8 @@ public partial class MapScreen : Node2D
 			"    спадает на 1 за сутки; можно «подмазать» стражу в порт-конторе\n\n" +
 			"Доверие ключевых людей:\n" + TrustLines() + "\n\n" +
 			$"{GameEngine.ChapterName(_game.Chapter)}. Долг: собрано {_game.Progress} из {GameEngine.Goal}" +
-			(_game.InterimPaid ? " (взнос внесён)" : "") + "\n" +
+			(_game.HasInstallment ? $"\nСледующий взнос: {_game.NextPayment} до {_game.NextPaymentDay}-х суток" : "") +
+			$"\nЖалованье команде: {_game.DailyWage} за сутки в море" + "\n" +
 			$"Выбранный путь: {(_game.Pledge switch { StoryPath.Honest => "честный капитан", StoryPath.Widow => "«Чёрная Вдова»", StoryPath.Deal => "сделка со стражей", _ => "пока не выбран" })}";
 		ShowModal(Modal.Create("Репутация", body, Gui.Sea,
 			new[] { new Modal.Choice("Закрыть", CloseModal) }, 640f));

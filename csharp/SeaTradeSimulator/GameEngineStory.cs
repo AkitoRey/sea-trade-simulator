@@ -18,7 +18,10 @@ public sealed record UpgradeInfo(Upgrade Id, string Name, int Price, string Desc
 
 public partial class GameEngine
 {
-    public const int InterimPayment = 400;
+    /// <summary>График долга: к какому дню и сколько. Последняя часть закрывается расчётом.</summary>
+    public static readonly (int Day, int Amount)[] Installments = { (10, 300), (20, 600), (30, 900), (45, 2700) };
+    public const int LateDays = 5;          // отсрочка после первой просрочки
+    public const int LateHullDamage = 30;
     public static int FinalGrace = 3;          // если деньги собраны, Грэй ждёт ещё столько суток после срока
     public const int CannonBonus = 14;        // добавка к огневой мощи за «+2 орудия»
 
@@ -32,10 +35,18 @@ public partial class GameEngine
 
     private readonly bool[] _upg = new bool[4];
     private readonly Queue<StoryItem> _story = new();
-    private bool _ch2Told, _ch3Told, _goalTold, _greyAngry;
+    private bool _ch2Told, _ch3Told, _goalTold;
 
     public int PaidToGrey { get; private set; }
-    public bool InterimPaid { get; private set; }
+    public int InstallmentsPaid { get; private set; }
+    public int MissedPayments { get; private set; }
+    private int _extraDays;
+    private int _surcharge;
+
+    /// <summary>Есть ли ещё промежуточный взнос (последняя часть платится при расчёте).</summary>
+    public bool HasInstallment => InstallmentsPaid < Installments.Length - 1;
+    public int NextPayment => Installments[InstallmentsPaid].Amount + _surcharge;
+    public int NextPaymentDay => Installments[InstallmentsPaid].Day + _extraDays;
     public StoryPath Pledge { get; private set; }
     public StoryPath EndingPath { get; private set; }
     public int EndingTier { get; private set; }
@@ -65,9 +76,10 @@ public partial class GameEngine
     {
         Array.Clear(_upg);
         _story.Clear();
-        _ch2Told = _ch3Told = _goalTold = _greyAngry = false;
+        _ch2Told = _ch3Told = _goalTold = false;
         PaidToGrey = 0;
-        InterimPaid = false;
+        MissedPayments = _extraDays = _surcharge = InstallmentsPaid = 0;
+        
         Pledge = StoryPath.None;
         EndingPath = StoryPath.None;
         EndingTier = 0;
@@ -77,6 +89,10 @@ public partial class GameEngine
             $"Верфь Грэя дала «Лунному Приливу» корабль в долг: {Goal} золотых, срок {MaxDay} суток. Потом судно уйдёт с молотка, и вы тоже.\n\n" +
             "Начните с «Солёного якоря» в Лунной Гавани: хозяин, Борис Марен по прозвищу Крюк, знает, где платят. " +
             "Только держитесь подальше от Веры Кассель из Штормграда. Она читает чужие трюмы лучше, чем свои бумаги.\n\n" +
+            "Платить будете частями: " +
+            string.Join(", ", Installments.Select(p => $"{p.Amount} к {p.Day}-м суткам")) + ". " +
+            "Просрочите раз, пришлю людей. Просрочите дважды, заберу корабль. " +
+            $"Команде платите сами: {DailyWage} золотых за сутки в море.\n\n" +
             "Деньги несите мне в Порт-контору Лунной Гавани.\n\nЭ. Грэй"));
     }
 
@@ -91,8 +107,7 @@ public partial class GameEngine
         {
             _ch2Told = true;
             _story.Enqueue(new StoryItem(ChapterName(2),
-                "Две недели прошло, и старик Грэй прислал напоминание: он хочет видеть деньги.\n\n" +
-                $"«Внесите {InterimPayment} золотых в Порт-конторе Лунной Гавани до 30-х суток. Они пойдут в счёт долга. Не внесёте, пеняйте на себя».\n\n" +
+                "Две недели прошло, и старик Грэй внимательно следит, платите ли вы в срок.\n\n" +
                 "В портах шепчутся о «Чёрной Вдове», пиратском бриге, который берёт не только золото. " +
                 "Вера Кассель в Штормграде присматривается к вашему кораблю. А Элиза Морн из Тихой Бухты намекает, что пираты любят полезных людей.\n\n" +
                 "Говорят, у самого Грэя в прошлом не всё чисто. Борис знает больше, чем говорит."));
@@ -108,13 +123,7 @@ public partial class GameEngine
                 "· Вера Кассель (Штормград) обещает чистое досье за имена контрабандистов.\n\n" +
                 "Когда деньги будут собраны, вернитесь в Порт-контору Лунной Гавани и закройте долг."));
         }
-        if (Day > 30 && !InterimPaid && !_greyAngry)
-        {
-            _greyAngry = true;
-            ChangeSuspicion(10);
-            ChangeMerchant(-5);
-            Note("Грэй не дождался взноса и пустил по вашему следу стражу", NoteKind.Bad);
-        }
+        CheckPayments();
         if (!_goalTold && GoalReached)
         {
             _goalTold = true;
@@ -124,35 +133,48 @@ public partial class GameEngine
         }
     }
 
-    // ---------- взнос Грэю ----------
-    public bool CanPayInterim => CanAct() && PortIndex == 0 && !InterimPaid && Day >= 16 && Gold >= InterimPayment;
+    // ---------- взносы Грэю ----------
+    private void CheckPayments()
+    {
+        if (IsOver || !HasInstallment || GoalReached || Day <= NextPaymentDay)
+            return;
+        MissedPayments++;
+        if (MissedPayments >= 2)
+        {
+            Finish(false, $"Вторая просрочка: люди Грэя забрали корабль. Выплачено {PaidToGrey} из {Goal}.");
+            return;
+        }
+        _surcharge = Installments[InstallmentsPaid].Amount / 10;
+        _extraDays = Day - Installments[InstallmentsPaid].Day + LateDays;
+        Hull = Math.Max(1, Hull - LateHullDamage);
+        ChangeSuspicion(15);
+        ChangeMerchant(-8);
+        _story.Enqueue(new StoryItem("Люди Грэя",
+            $"Срок взноса прошёл. Ночью люди Грэя прорубили вам борт и шепнули страже ваше имя.\n\n" +
+            $"Теперь нужно внести {NextPayment} золотых до {NextPaymentDay}-х суток. Второй раз предупреждать не будут."));
+        Note("просрочен взнос Грэю: корпус повреждён, стража настороже", NoteKind.Bad);
+    }
+
+    public bool CanPayInterim => CanAct() && PortIndex == 0 && HasInstallment && Gold >= NextPayment;
 
     public ActionResult PayInterim()
     {
         if (!CanAct() || PortIndex != 0)
-        {
             return Fail("Платить Грэю можно в Порт-конторе Лунной Гавани");
-        }
-        if (InterimPaid)
-        {
-            return Fail("Взнос уже внесён");
-        }
-        if (Day < 16)
-        {
-            return Fail("Грэй пока не требует взноса");
-        }
-        if (Gold < InterimPayment)
-        {
-            return Fail($"Для взноса нужно {InterimPayment} золота");
-        }
-        Gold -= InterimPayment;
-        PaidToGrey += InterimPayment;
-        InterimPaid = true;
+        if (!HasInstallment)
+            return Fail("Остался только окончательный расчёт");
+        if (Gold < NextPayment)
+            return Fail($"Для взноса нужно {NextPayment} золота");
+        int amount = NextPayment;
+        Gold -= amount;
+        PaidToGrey += amount;
+        InstallmentsPaid++;
+        _surcharge = 0;
+        _extraDays = 0;
         ChangeMerchant(3);
-        return Done($"взнос Грэю: {InterimPayment} золота зачтено в счёт долга", NoteKind.Good);
+        return Done($"взнос Грэю: {amount} золота зачтено в счёт долга", NoteKind.Good);
     }
 
-    // ---------- выбор пути ----------
     public IReadOnlyList<PathInfo> PathOptions()
     {
         int trustSum = 0;
@@ -251,7 +273,7 @@ public partial class GameEngine
         int pts = Math.Clamp((Progress - Goal) / 250, 0, 3)
                   + Math.Min(3, ContractsDone / 4)
                   + FinalsDone * 2
-                  + (InterimPaid ? 1 : 0)
+                  + (MissedPayments == 0 ? 1 : 0)
                   + (Pledge != StoryPath.None ? 1 : 0);
         pts += path switch
         {
@@ -266,9 +288,9 @@ public partial class GameEngine
         EndingTitle = PathTitles[((int)path - 1) * 3 + tier];
         string body = EndingBody(path, tier);
         string money = $"Долг {Goal} золотых закрыт на {Day}-е сутки. Итог: {Progress} золотых (с взносом Грэю), заказов выполнено {ContractsDone}.";
-        string grey = InterimPaid
+        string grey = MissedPayments == 0
             ? "Грэй пересчитал монеты дважды и промолчал о прошлом."
-            : "Грэй пересчитал монеты и припомнил вам несвоевременный взнос.";
+            : "Грэй пересчитал монеты и припомнил вам просрочку.";
         Finish(true, $"{EndingTitle}\n\n{body}\n\n{grey}\n{money}");
         return new ActionResult(true, EndingTitle);
     }

@@ -328,13 +328,13 @@ public static class Dialogues
                     nodes["grey"] = N(game.Chapter switch
                     {
                         1 => "Старик Грэй? Хозяин верфи, любит тишину и точные суммы. Лично он сюда не ходит, платежи принимаю я.",
-                        2 => $"Грэй ждёт взноса: {GameEngine.InterimPayment} золотых до 30-х суток. Заплатите, и он будет сговорчивее. А не заплатите, он вспомнит, что у стражи тоже есть уши.",
+                        2 => "Грэй считает каждый взнос. Опоздаете раз, придут его люди. Опоздаете дважды, прощайтесь с кораблём.",
                         _ => "Грэй в последние дни сам не свой. Говорят, ему рассказали, что вы знаете лишнее. Закрывайте долг и не задерживайтесь.",
                     }, Go("Понятно", "start"));
                     st.Insert(at, Go("Что слышно про Грэя?", "grey"));
-                    if (game.Day >= 16 && !game.InterimPaid)
+                    if (game.HasInstallment)
                     {
-                        st.Insert(at, Act($"Внести взнос Грэю ({GameEngine.InterimPayment} золота)", "interim"));
+                        st.Insert(at, Act($"Внести взнос Грэю ({game.NextPayment} до {game.NextPaymentDay}-х суток)", "interim"));
                     }
                     if (game.GoalReached)
                     {

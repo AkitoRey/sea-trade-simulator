@@ -59,7 +59,7 @@ public sealed record CustomsRisk(int BannedInHold, int BannedInStash, int Search
 
 public partial class GameEngine
 {
-    public const int Goal = 3000;
+    public const int Goal = 4500;
     public const int MaxDay = 45;
     public const int ProvPrice = 10;
     public const int AmmoBatch = 5;
@@ -71,8 +71,12 @@ public partial class GameEngine
     public const int SilkIndex = 3;
     public const int GuardsBribePrice = 80;
     /// <summary>Насколько каждая проданная или купленная тонна двигает цену, и как быстро рынок «успокаивается».</summary>
-    public static double PressurePerTon = 0.012;
-    public static double PressureDecay = 0.85;
+    public static double PressurePerTon = 0.013;
+    public static double PressureDecay = 0.87;
+    public static double LegalSpread = 0.8;        // насколько сильно отличаются цены на законный товар между портами
+    public static double BlackMarketBonus = 1.35;   // надбавка за продажу запрещённого из-под полы
+    public const int LighterFee = 40;               // шлюпки с рейда: галеону в мелкий порт
+    private static readonly int[] WagePerDay = { 3, 5, 6 };
 
     public static readonly IReadOnlyList<GoodInfo> Goods = new GoodInfo[]
     {
@@ -178,6 +182,10 @@ public partial class GameEngine
     public int StashCapacity => StashBase[(int)Kind] + 5 * StashLevel;
     public int StashUsed => _stash.Sum();
     public int RepairCostPerHp => RepairPerHp[(int)Kind];
+    public int DailyWage => WagePerDay[(int)Kind];
+
+    /// <summary>Судно сидит слишком глубоко для порта: придётся встать на рейде и платить за шлюпки.</summary>
+    public bool NeedsLighters(int port) => Ship.Draft > _ports[port].Depth;
 
     /// <summary>События мира, о которых уже ходят слухи или которые действуют сейчас.</summary>
     public IReadOnlyList<WorldEvent> Events => _events;
@@ -270,7 +278,7 @@ public partial class GameEngine
 
     /// <summary>Рыночная цена товара в текущем порту без поправки на репутацию и давление сделок.</summary>
     private double MarketPrice(int good) =>
-        Goods[good].BasePrice * _ports[PortIndex].Mod[good] * _gameVar[PortIndex, good] * _noise[good]
+        Goods[good].BasePrice * PortMod(PortIndex, good) * _gameVar[PortIndex, good] * _noise[good]
         * EventFactor(PortIndex, good);
 
     /// <summary>
@@ -278,7 +286,10 @@ public partial class GameEngine
     /// Нужна подсказкам и боту для проверки баланса.
     /// </summary>
     public double ExpectedPrice(int port, int good) =>
-        Goods[good].BasePrice * _ports[port].Mod[good] * _gameVar[port, good] * EventFactor(port, good);
+        Goods[good].BasePrice * PortMod(port, good) * _gameVar[port, good] * EventFactor(port, good);
+
+    private double PortMod(int port, int good) =>
+        Goods[good].Contraband ? _ports[port].Mod[good] : 1.0 + (_ports[port].Mod[good] - 1.0) * LegalSpread;
 
     private double BuyFactor() => 1.0 - MerchantRep * 0.0005;
 
@@ -291,7 +302,7 @@ public partial class GameEngine
         double price = MarketPrice(good) * 0.95 * (1.0 - Math.Min(0.4, _bid[PortIndex, good] + extraBid));
         if (IsBannedHere(good))
         {
-            price *= 1.0 + SmugglerFame * 0.0005;   // подпольные покупатели ценят знакомых
+            price *= BlackMarketBonus + SmugglerFame * 0.001;   // подпольные покупатели ценят знакомых
         }
         return Math.Max(1, (int)Math.Round(price, MidpointRounding.AwayFromZero));
     }
@@ -558,7 +569,7 @@ public partial class GameEngine
 
         try
         {
-            if (Ship.Draft > target.Depth)
+            if (NeedsLighters(destination) && Gold < LighterFee)
             {
                 throw new PortTooShallowException(Ship.Name, Ship.Draft, target.Port.Name, target.Depth);
             }
@@ -577,10 +588,17 @@ public partial class GameEngine
         }
 
         Provisions -= days;
+        if (NeedsLighters(destination))
+        {
+            Gold -= LighterFee;
+            Note($"встали на рейде, шлюпки до берега: −{LighterFee}", NoteKind.Warn);
+        }
         PortIndex = destination;
         _fameGivenHere = false;
         _visitMerchantGain = 0;
         AdvanceDays(days);
+        if (IsOver)
+            return new ActionResult(true, "плавание прервано");   // например, вторая просрочка
         NewNoise();
         RefreshOffers(destination);
         string arrival = $"прибытие в {target.Port.Name} ({days} сут. в пути)";
@@ -1006,6 +1024,8 @@ public partial class GameEngine
         }
         SyncCargoToShip();
         CheckStory();
+        if (IsOver)
+            return;
         if (Hull <= 0)
         {
             Finish(false, "Корабль затонул.");
@@ -1032,10 +1052,7 @@ public partial class GameEngine
         int nearest = int.MaxValue;
         foreach (Route r in RoutesFromHere())
         {
-            if (Ship.Draft <= _ports[r.To].Depth)
-            {
-                nearest = Math.Min(nearest, r.Days);
-            }
+            nearest = Math.Min(nearest, r.Days);
         }
         return Provisions < nearest;
     }
@@ -1081,6 +1098,12 @@ public partial class GameEngine
     private void AdvanceDays(int days)
     {
         Day += days;
+        int wages = Math.Min(Gold, DailyWage * days);
+        if (wages > 0)
+        {
+            Gold -= wages;
+            Note($"жалованье команде: −{wages}");
+        }
         ChangeSuspicion(-days);   // стража постепенно забывает
         double decay = Math.Pow(PressureDecay, days);
         for (int p = 0; p < _ports.Count; p++)
