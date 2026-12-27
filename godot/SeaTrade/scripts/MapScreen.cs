@@ -413,6 +413,8 @@ public partial class MapScreen : Node2D
 				int duty = _game.DutyDue(_hover);
 				text += duty > 0 ? $"\nПошлина за ваш груз: {duty}" : $"\nПошлина: {_game.DutyPerTon(_hover):0.#} за т честного товара";
 
+				text += $"\nВ порту {_game.GuardName(_hover)}";
+
 				CustomsRisk risk = _game.RiskAt(_hover);
 				if (risk.BannedInHold + risk.BannedInStash > 0)
 				{
@@ -475,6 +477,18 @@ public partial class MapScreen : Node2D
 			return;
 		}
 
+		if (_modal != null) return;
+		VoyagePlan plan = _game.PlanVoyage(port);
+		ShowModal(Modal.Create($"Курс на {_game.Ports[port].Port.Name}", string.Join("\n", _game.PlanLines(plan)), Gui.Sea,
+			new[]
+			{
+				new Modal.Choice("Отплыть", () => { CloseModal(); SetSail(port); }, _game.Provisions >= plan.Days),
+				new Modal.Choice("Остаться", CloseModal),
+			}, 640f));
+	}
+
+	private void SetSail(int port)
+	{
 		int from = _game.PortIndex;
 		ActionResult result = _game.Sail(port);
 		if (!result.Ok)

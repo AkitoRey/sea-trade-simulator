@@ -193,7 +193,8 @@ public partial class GameEngine
         {
             new PathInfo(StoryPath.Honest, "Честный капитан",
                 "Рассчитаться с Грэем без тёмных сделок. Борис поможет выкупить корабль.",
-                late && Pledge == StoryPath.None, !late ? wait : Pledge != StoryPath.None ? "Выбор уже сделан." : ""),
+                late && Pledge == StoryPath.None && MerchantRep >= HonestPledgeRep && !MerchantsWary,
+                !late ? wait : Pledge != StoryPath.None ? "Выбор уже сделан." : $"Нужны репутация торговца {HonestPledgeRep}+ и слава контрабандиста ниже {WaryFame}."),
             new PathInfo(StoryPath.Widow, "Чёрная Вдова",
                 "Принять предложение Элизы: пираты и контрабандисты станут вашей командой.",
                 late && Pledge == StoryPath.None && _trust[4] >= 40 && SmugglerFame >= 10,
@@ -273,7 +274,9 @@ public partial class GameEngine
                 : Chapter < 3 ? "Грэй назначил расчёт не раньше 31-х суток (глава III): пока можно продолжать торговлю и сделать выбор"
                 : "Сейчас расплатиться нельзя");
         }
-        StoryPath path = Pledge == StoryPath.None ? StoryPath.Honest : Pledge;
+        // без объявленного выбора капитана судят по репутации: контрабандиста честным не назовут
+        bool freelancer = Pledge == StoryPath.None && SmugglerFame >= WaryFame && SmugglerFame > MerchantRep;
+        StoryPath path = Pledge != StoryPath.None || freelancer ? Pledge : StoryPath.Honest;
 
         int pts = Math.Clamp((Progress - Goal) / 250, 0, 3)
                   + Math.Min(3, ContractsDone / 4)
@@ -284,14 +287,16 @@ public partial class GameEngine
         {
             StoryPath.Honest => Math.Clamp(MerchantRep / 25, 0, 3),
             StoryPath.Widow => Math.Clamp(_trust[4] / 25, 0, 3) + Math.Clamp(SmugglerFame / 40, 0, 2),
-            _ => Math.Clamp((_trust.Sum()) / 80, 0, 3),
+            StoryPath.Deal => Math.Clamp((_trust.Sum()) / 80, 0, 3),
+            _ => Math.Clamp(SmugglerFame / 25, 0, 3),
         };
         int tier = pts < 5 ? 0 : pts < 9 ? 1 : 2;
 
         EndingPath = path;
         EndingTier = tier;
-        EndingTitle = PathTitles[((int)path - 1) * 3 + tier];
-        string body = EndingBody(path, tier);
+        EndingTitle = path == StoryPath.None ? FreeTitles[tier] : PathTitles[((int)path - 1) * 3 + tier];
+        string body = (path == StoryPath.None ? FreeEnding(tier) : EndingBody(path, tier))
+                      + $"\n\nРепутация торговца: {MerchantRep}, слава контрабандиста: {SmugglerFame}.";
         string money = $"Долг {Goal} золотых закрыт на {Day}-е сутки. Итог: {Progress} золотых (с взносом Грэю), заказов выполнено {ContractsDone}.";
         string grey = MissedPayments == 0
             ? "Грэй пересчитал монеты дважды и промолчал о прошлом."

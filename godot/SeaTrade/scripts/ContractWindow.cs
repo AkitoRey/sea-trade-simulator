@@ -172,6 +172,10 @@ public partial class ContractWindow : Control
         string when = active
             ? $"до дня {c.Deadline} (осталось {Math.Max(0, c.Deadline - _game.Day)} сут.)"
             : $"срок {c.Allow} сут. с момента, как возьмёте";
+        if (c.RivalDay > 0)
+        {
+            when += _game.RivalWasFirst(c) ? "  ·  соперник успел раньше" : $"  ·  обгоните соперника до дня {c.RivalDay}";
+        }
         info.AddChild(Gui.Text($"{c.Tons} т «{GameEngine.Goods[c.Good].Name}» в {GameEngine.Into(c.To)}  ·  {when}", 16, Gui.Muted));
         info.AddChild(Gui.Text($"Условие: {c.Condition}" + (c.Dangerous ? "  ·  путь через пиратские воды" : ""), 15, Gui.Muted));
         row.AddChild(info);

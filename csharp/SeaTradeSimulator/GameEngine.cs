@@ -244,6 +244,7 @@ public partial class GameEngine
         Array.Clear(_ask);
         Array.Clear(_bid);
         Array.Clear(_bidDay);
+        ResetRival();
         _journal.Clear();
         _events.Clear();
         Gold = LevelGold(level);
@@ -294,14 +295,14 @@ public partial class GameEngine
     /// <summary>Рыночная цена товара в текущем порту без поправки на репутацию и давление сделок.</summary>
     private double MarketPrice(int good) =>
         Goods[good].BasePrice * PortMod(PortIndex, good) * _gameVar[PortIndex, good] * _noise[good]
-        * EventFactor(PortIndex, good);
+        * EventFactor(PortIndex, good) * GuardPremium(PortIndex, good);
 
     /// <summary>
     /// Ожидаемая цена товара в любом порту: знание «рынка» без случайных колебаний этого захода.
     /// Нужна подсказкам и боту для проверки баланса.
     /// </summary>
     public double ExpectedPrice(int port, int good) =>
-        Goods[good].BasePrice * PortMod(port, good) * _gameVar[port, good] * EventFactor(port, good);
+        Goods[good].BasePrice * PortMod(port, good) * _gameVar[port, good] * EventFactor(port, good) * GuardPremium(port, good);
 
     private double PortMod(int port, int good) =>
         Goods[good].Contraband ? _ports[port].Mod[good] : 1.0 + (_ports[port].Mod[good] - 1.0) * LegalSpread;
@@ -636,8 +637,7 @@ public partial class GameEngine
         Note(arrival);
 
         double stormP = StormBase + (days >= 3 ? 0.06 : 0);
-        double pirateP = PirateBase + LoadedPirateBonus * Ship.CurrentCargo / Ship.CargoCapacity + 0.03 * (days - 2) + Suspicion / 600.0 + (Chapter >= 2 ? 0.04 : 0)
-                         + (HasDangerousContractTo(destination) ? 0.12 : 0);
+        double pirateP = PirateChance(destination, days);
         if (_escorted)
         {
             pirateP = 0;
@@ -1185,6 +1185,7 @@ public partial class GameEngine
         _events.RemoveAll(e => e.EndDay < Day);
         CheckDeadlines();
         CheckStory();
+        RivalMoves();
         while (Day >= _nextEventDay && Day <= MaxDay)
         {
             SpawnWorldEvent();

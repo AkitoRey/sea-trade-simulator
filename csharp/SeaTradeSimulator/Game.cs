@@ -387,7 +387,8 @@ public class Game
     // ---------- контракты ----------
     private string ContractLine(Contract c) =>
         $"{c.Title}: {c.Tons} т «{ShortNames[c.Good]}» в {GameEngine.Into(c.To)}, награда {c.Reward}, штраф {c.Penalty}, " +
-        (c.Deadline > 0 ? $"до дня {c.Deadline}" : $"срок {c.Allow} сут.");
+        (c.Deadline > 0 ? $"до дня {c.Deadline}" : $"срок {c.Allow} сут.") +
+        (c.RivalDay > 0 ? $", обогнать соперника до дня {c.RivalDay}" : "");
 
     private void ContractsMenu()
     {
@@ -561,6 +562,12 @@ public class Game
             return;
         }
         Route route = routes[choice - 1];
+        VoyagePlan plan = _game.PlanVoyage(route.To);
+        Ui.Box(_game.PlanLines(plan).ToList(), Width, Ui.Sea, $"Курс на {_game.Ports[route.To].Port.Name}");
+        if (Ui.ReadInt("1 - отплыть, 0 - остаться:", 0, 1) == 0)
+        {
+            return;
+        }
         string from = _game.CurrentPort.Port.Name;
 
         if (!_game.Sail(route.To).Ok)

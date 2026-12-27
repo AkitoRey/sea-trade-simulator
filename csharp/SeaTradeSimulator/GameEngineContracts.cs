@@ -8,7 +8,7 @@ public enum ContractKind { Delivery, Urgent, Supply, Find, Smuggle, Stealth, Sta
 /// </summary>
 public sealed record Contract(
     int Id, ContractKind Kind, string Title, string Text, int Giver, bool Illegal,
-    int From, int To, int Good, int Tons, int Allow, int Deadline, int Reward, int Penalty, bool Dangerous)
+    int From, int To, int Good, int Tons, int Allow, int Deadline, int Reward, int Penalty, bool Dangerous, int RivalDay = 0)
 {
     public string Condition => Kind switch
     {
@@ -380,8 +380,12 @@ public partial class GameEngine
             return Fail("Не успеть в срок");
         }
         _offers[PortIndex].Remove(c);
-        Contract taken = c with { Deadline = Day + c.Allow };
+        Contract taken = c with { Deadline = Day + c.Allow, RivalDay = RivalRuns(c) ? Day + days + RivalSlack : 0 };
         _active.Add(taken);
+        if (taken.RivalDay > 0)
+        {
+            MeetRival(taken);
+        }
         return Done($"взят контракт «{c.Title}»: {c.Tons} т «{Goods[c.Good].Name}» в {Into(c.To)} до дня {taken.Deadline}");
     }
 
@@ -432,7 +436,9 @@ public partial class GameEngine
             Ship.UnloadCargo(fromHold);
         }
         _active.Remove(c);
-        Gold += c.Reward;
+        bool late = RivalWasFirst(c);
+        int reward = PayFor(c, Day);
+        Gold += reward;
         ContractsDone++;
         if (c.Illegal)
         {
@@ -445,9 +451,11 @@ public partial class GameEngine
         }
         else
         {
-            ChangeMerchant(3);
+            ChangeMerchant(late ? 1 : 3);
         }
-        return Done($"контракт «{c.Title}» выполнен: +{c.Reward} золота", NoteKind.Good);
+        return late
+            ? Done($"контракт «{c.Title}»: {RivalName} успел раньше, заплатили только +{reward}", NoteKind.Warn)
+            : Done($"контракт «{c.Title}» выполнен: +{reward} золота", NoteKind.Good);
     }
 
     public ActionResult AbandonContract(int id)
