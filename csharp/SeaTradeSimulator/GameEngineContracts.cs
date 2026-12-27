@@ -127,7 +127,7 @@ public partial class GameEngine
     // ---------- предложения ----------
     /// <summary>Предложения текущего порта: honest — у клерка, иначе у ключевого персонажа в баре.</summary>
     public IReadOnlyList<Contract> OffersHere(bool illegal) =>
-        _offers[PortIndex].Where(c => c.Illegal == illegal).ToList();
+        _tutorial ? TutorialOffers(illegal) : _offers[PortIndex].Where(c => c.Illegal == illegal).ToList();
 
     private List<(int To, int Days)> Neighbours(int port)
     {
@@ -350,7 +350,7 @@ public partial class GameEngine
         {
             return new ActionResult(false);
         }
-        Contract? c = _offers[PortIndex].FirstOrDefault(x => x.Id == id);
+        Contract? c = OffersHere(false).Concat(OffersHere(true)).FirstOrDefault(x => x.Id == id);
         if (c == null)
         {
             return Fail("Это предложение уже недоступно");
@@ -436,6 +436,7 @@ public partial class GameEngine
             Ship.UnloadCargo(fromHold);
         }
         _active.Remove(c);
+        TutorialDelivered(c.Id);
         bool late = RivalWasFirst(c);
         int reward = PayFor(c, Day);
         Gold += reward;

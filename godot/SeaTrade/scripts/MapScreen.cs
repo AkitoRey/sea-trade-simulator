@@ -33,6 +33,8 @@ public partial class MapScreen : Node2D
 
 	// насколько вглубь суши отодвинута подпись порта: у близких портов разная, чтобы не наезжали друг на друга
 	private static readonly float[] LabelDist = { 300f, 200f, 300f, 300f, 300f, 300f };
+	// сдвиг подписи, чтобы Тихая Бухта не наезжала на Штормград
+	private static readonly Vector2[] LabelShift = { Vector2.Zero, new(0f, -60f), Vector2.Zero, Vector2.Zero, new(0f, 150f), Vector2.Zero };
 
 	private readonly Node2D[] _portTags = new Node2D[6];
 	private readonly Node2D[] _routeTags = new Node2D[GameEngine.Links.Count];
@@ -111,7 +113,7 @@ public partial class MapScreen : Node2D
 		{
 			PortInfo info = _game.Ports[i];
 			// подпись над городом, на суше; масштабируется вместе с отдалением камеры, чтобы читалась
-			var tag = new Node2D { Position = WorldData.PortCoast[i] - WorldData.PortNormal[i] * LabelDist[i] };
+			var tag = new Node2D { Position = WorldData.PortCoast[i] - WorldData.PortNormal[i] * LabelDist[i] + LabelShift[i] };
 
 			Label name = Gui.Text(info.Port.Name, 46, Gui.Cream);
 			Gui.Outline(name, 14);
@@ -161,6 +163,10 @@ public partial class MapScreen : Node2D
 		_hud.Setup(_game);
 		_hud.OnReputation = ShowReputation;
 		_hud.OnContracts = ShowContracts;
+		_hud.OnHelp = ShowHelp;
+		var guide = new TutorialOverlay();
+		guide.Setup(_game, this);
+		AddChild(guide);
 		_ui.AddChild(_hud);
 
 		// журнал внизу слева
@@ -782,6 +788,25 @@ public partial class MapScreen : Node2D
 		ShowModal(win);
 	}
 
+	private void ShowHelp()
+	{
+		if (_modal != null) return;
+		ShowModal(Modal.Create("Как играть", GameEngine.HowToPlay, Gui.Sea,
+			new[] { new Modal.Choice("Понятно", CloseModal) }, 760f));
+	}
+
+	// ---------- для обучения ----------
+	public bool WindowOpen => _modal != null || (_town?.Talking ?? false);
+	public bool Sailing => _sailing;
+
+	public Rect2? TutorialRect(string key)
+	{
+		if (_town != null) return _town.TutorialRect(key);
+		if (_modal != null || _sailing || !key.StartsWith("port")) return null;
+		Vector2 at = GetViewport().GetCanvasTransform() * WorldData.PortCoast[int.Parse(key[4..])];
+		return new Rect2(at - new Vector2(55f, 55f), new Vector2(110f, 110f));
+	}
+
 	private void ShowReputation()
 	{
 		if (_modal != null) return;
@@ -844,6 +869,7 @@ public partial class MapScreen : Node2D
 		_townLayer = null;
 		_town = null;
 		foreach (Control c in _mapOnlyUi) c.Visible = true;
+		if (_game.TutorialActive) SetMode(CamMode.Overview);   // чтобы нужный порт был на экране
 		RefreshAll();
 		if (_game.IsOver)
 		{

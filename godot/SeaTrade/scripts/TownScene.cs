@@ -119,6 +119,7 @@ public partial class TownScene : Control
         leave.OffsetRight = -16;
         leave.OffsetTop = 100;
         leave.OffsetBottom = 150;
+        leave.SetMeta("tut", "leave");
         AddChild(leave);
 
         for (int i = 0; i < 5; i++)
@@ -248,6 +249,17 @@ public partial class TownScene : Control
         _hint.Text = _hover >= 0
             ? $"{TownData.BuildingName(_npcs[_hover].Kind, _port)}: {_npcs[_hover].Role} {_npcs[_hover].Name}. Нажми, чтобы зайти"
             : "Нажми на здание, чтобы зайти, или на корабль, чтобы заглянуть в трюм";
+    }
+
+    // ---------- подсветка для обучения ----------
+    /// <summary>Где на экране здание ("b_Market") или корабль ("ship"); пусто, если открыто окно.</summary>
+    public Rect2? TutorialRect(string key)
+    {
+        if (Talking) return null;
+        if (key == "ship") return _shipRect;
+        for (int i = 0; i < 5; i++)
+            if (key == $"b_{_npcs[i].Kind}") return _rects[i];
+        return null;
     }
 
     // ---------- трюм ----------

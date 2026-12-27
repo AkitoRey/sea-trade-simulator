@@ -138,6 +138,8 @@ public partial class DialogueWindow : Control
             Button b = Gui.Btn(c.Text, () => Pick(c), 19);
             b.CustomMinimumSize = new Vector2(640f, 42f);
             b.Alignment = HorizontalAlignment.Left;
+            if (c.Action == "shop") b.SetMeta("tut", $"dlg_shop_{_npc.Kind}");
+            else if (c.Action is "board" or "deals" or "close") b.SetMeta("tut", c.Action == "close" ? "close" : $"dlg_{c.Action}");
             _choices.AddChild(b);
         }
     }

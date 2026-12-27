@@ -58,13 +58,14 @@ public partial class Main : Node2D
 		AddChild(_menu);
 	}
 
-	private void OnStartRequested(ShipKind kind, string shipName, string captainName, Difficulty level)
+	private void OnStartRequested(ShipKind kind, string shipName, string captainName, Difficulty level, bool tutorial)
 	{
 		_menu.QueueFree();
 		_menu = null;
 
 		var game = new GameEngine();
 		game.StartNewGame(kind, shipName, captainName, level);
+		if (tutorial) game.StartTutorial();
 
 		_map = new MapScreen();
 		_map.Setup(game, _camera, ShowMenu);

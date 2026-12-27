@@ -15,6 +15,7 @@ public partial class Hud : PanelContainer
     /// <summary>Кнопка «Репутация» справа: окно открывает карта.</summary>
     public Action OnReputation;
     public Action OnContracts;
+    public Action OnHelp;
     private Button _contractsBtn;
 
     public void Setup(GameEngine game) => _game = game;
@@ -52,10 +53,19 @@ public partial class Hud : PanelContainer
         btns.AddThemeConstantOverride("separation", 4);
         _contractsBtn = Gui.Btn("Контракты", () => OnContracts?.Invoke(), 14, Gui.Gold);
         _contractsBtn.CustomMinimumSize = new Vector2(0, 28);
+        _contractsBtn.SetMeta("tut", "contracts");
         btns.AddChild(_contractsBtn);
         Button rep = Gui.Btn("Репутация", () => OnReputation?.Invoke(), 14, Gui.Sea);
         rep.CustomMinimumSize = new Vector2(0, 28);
-        btns.AddChild(rep);
+        rep.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var lower = new HBoxContainer();
+        lower.AddThemeConstantOverride("separation", 4);
+        btns.AddChild(lower);
+        lower.AddChild(rep);
+        Button help = Gui.Btn("?", () => OnHelp?.Invoke(), 14, Gui.Cream);
+        help.CustomMinimumSize = new Vector2(30, 28);
+        help.TooltipText = "Как играть";
+        lower.AddChild(help);
         row.AddChild(btns);
 
         Refresh(false);

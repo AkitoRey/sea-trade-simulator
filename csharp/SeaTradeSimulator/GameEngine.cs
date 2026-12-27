@@ -245,6 +245,7 @@ public partial class GameEngine
         Array.Clear(_bid);
         Array.Clear(_bidDay);
         ResetRival();
+        _tutorial = false;
         _journal.Clear();
         _events.Clear();
         Gold = LevelGold(level);
@@ -499,6 +500,7 @@ public partial class GameEngine
         }
         Gold -= ProvPrice * 5;
         Provisions += 5;
+        _tutProvisions = true;
         return Done("закуплено 5 ед. провизии");
     }
 
@@ -635,6 +637,12 @@ public partial class GameEngine
         RefreshOffers(destination);
         string arrival = $"прибытие в {target.Port.Name} ({days} сут. в пути)";
         Note(arrival);
+
+        if (_tutorial)
+        {
+            FinishVoyage();   // учебные рейсы проходят без происшествий
+            return new ActionResult(true, arrival);
+        }
 
         double stormP = StormBase + (days >= 3 ? 0.06 : 0);
         double pirateP = PirateChance(destination, days);
@@ -901,6 +909,12 @@ public partial class GameEngine
 
     private void Customs()
     {
+        if (_tutorial)
+        {
+            TutorialCustoms();
+            return;
+        }
+
         PortInfo here = _ports[PortIndex];
         int hold = 0, stash = 0;
         foreach (int g in BannedByPort[PortIndex])

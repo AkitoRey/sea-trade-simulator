@@ -8,7 +8,7 @@ namespace SeaTrade;
 /// <summary>Стартовое меню: заставка, выбор судна, имена судна и капитана.</summary>
 public partial class StartMenu : CanvasLayer
 {
-    public event Action<ShipKind, string, string, Difficulty> StartRequested;
+    public event Action<ShipKind, string, string, Difficulty, bool> StartRequested;
     private Difficulty _level = Difficulty.Captain;
     private readonly Dictionary<Difficulty, Button> _levelButtons = new();
 
@@ -98,7 +98,7 @@ public partial class StartMenu : CanvasLayer
         Button start = Gui.Btn("Начать плавание", OnStart, 26);
         start.CustomMinimumSize = new Vector2(320, 58);
         buttons.AddChild(start);
-        Button rules = Gui.Btn("Правила", ShowRules, 22, Gui.Sea);
+        Button rules = Gui.Btn("Как играть", ShowRules, 22, Gui.Sea);
         rules.CustomMinimumSize = new Vector2(180, 58);
         buttons.AddChild(rules);
     }
@@ -158,40 +158,30 @@ public partial class StartMenu : CanvasLayer
 
     private void OnStart()
     {
+        if (_rules != null) return;
         string ship = string.IsNullOrWhiteSpace(_shipName.Text) ? "Ласточка" : _shipName.Text.Trim();
         string captain = string.IsNullOrWhiteSpace(_captainName.Text) ? "Беринг" : _captainName.Text.Trim();
-        StartRequested?.Invoke(_selected, ship, captain, _level);
+        _rules = Modal.Create("Как начнём?",
+            "Обучение проведёт по двум первым рейсам: честному и с контрабандой. Без штормов и пиратов, пропустить можно в любой момент.",
+            Gui.Gold, new[]
+            {
+                new Modal.Choice("Пройти обучение", () => StartRequested?.Invoke(_selected, ship, captain, _level, true)),
+                new Modal.Choice("Я бывалый капитан", () => StartRequested?.Invoke(_selected, ship, captain, _level, false)),
+            }, 560f);
+        AddChild(_rules);
     }
 
     private void ShowRules()
     {
         if (_rules != null) return;
-        const string text =
-            "• Покупайте товар там, где он дёшев, и продавайте там, где дорог.\n" +
-            "• Выходите в плавание по маршрутам между портами: нажмите на порт на карте.\n" +
-            "• В пути бывают шторма (выбираете тактику капитана) и пираты.\n" +
-            "• Орудия есть только у фрегата и галеона.\n" +
-            "• Шёлк, порох, реликвии, настойки и камни — контрабанда: в некоторых портах их не продают открыто.\n" +
-            "• Перед заходом в порт стража может обыскать трюм. Прячьте груз в тайник, платите штраф, давайте взятку или вырывайтесь.\n" +
-            "• Подозрение растёт после находок; слухи в барах подсказывают, где скоро изменятся цены.\n" +
-            "• Галеон в мелком порту встаёт на рейде: шлюпки стоят 40 золота.\n" +
-            "• Провизия тратится каждые сутки в пути, корпус чинят в порту.\n" +
-            "• Стартовый капитал: 400 золота (юнга 500, морской волк 350).\n" +
-            "• Сюжет в трёх главах (1–15, 16–30, 31+ сутки). Долг платится частями в Порт-конторе Лунной Гавани: к 12, 22, 32 и 45-м суткам (суммы зависят от сложности). Вторая просрочка: конец игры. Команде платят за каждые сутки в море.\n" +
-            "• Розыск растёт после находок: чем он выше, тем чаще патрули в море.\n" +
-            "• Разбитый больше чем наполовину корабль идёт на сутки дольше и может утонуть в шторм.\n" +
-            "• Собрать деньги мало: нужно вернуться в Лунную Гавань и расплатиться в Порт-конторе (если деньги собраны, Грэй ждёт ещё 3 суток после срока).\n" +
-            "• В главе III выберите путь: честный капитан (Борис), «Чёрная Вдова» (Элиза) или сделка со стражей (Вера). От пути зависит концовка.\n" +
-            "• На верфи есть улучшения корабля: корпус, паруса, тайник, орудия. Каждое покупается один раз.\n" +
-            "• В море бывают встречи: брошенные корабли, торговцы, острова, ложные сигналы бедствия. У каждой есть выбор.";
-        _rules = Modal.Create("Правила", text, Gui.Sea, new[]
+        _rules = Modal.Create("Как играть", GameEngine.HowToPlay, Gui.Sea, new[]
         {
             new Modal.Choice("Понятно", () =>
             {
                 _rules.QueueFree();
                 _rules = null;
             }),
-        }, 640f);
+        }, 760f);
         AddChild(_rules);
     }
 }

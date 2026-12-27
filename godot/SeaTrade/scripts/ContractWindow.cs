@@ -60,7 +60,9 @@ public partial class ContractWindow : Control
         _head.CustomMinimumSize = new Vector2(740, 0);
         titles.AddChild(_head);
         header.AddChild(titles);
-        header.AddChild(Gui.Btn("✕ Закрыть (Esc)", () => _close(), 18, Gui.Red));
+        Button closeButton = Gui.Btn("✕ Закрыть (Esc)", () => _close(), 18, Gui.Red);
+        closeButton.SetMeta("tut", "close");
+        header.AddChild(closeButton);
 
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(900, 400) };
         scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
@@ -193,6 +195,7 @@ public partial class ContractWindow : Control
         {
             string problem = _game.DeliveryProblem(c);
             Button deliver = Gui.Btn("Сдать груз", () => Do(_game.DeliverContract(c.Id)), 17, Gui.Green);
+            deliver.SetMeta("tut", "deliver");
             deliver.Disabled = problem != null;
             deliver.TooltipText = problem ?? "Груз уйдёт заказчику, награда ваша";
             side.AddChild(deliver);
@@ -208,6 +211,7 @@ public partial class ContractWindow : Control
         else
         {
             Button take = Gui.Btn("Взять", () => Do(_game.AcceptContract(c.Id)), 18, c.Illegal ? Gui.Red : Gui.Gold);
+            take.SetMeta("tut", "take");
             bool clerkFull = !c.Illegal && _game.Active.Count(x => !x.Illegal) >= _game.HonestLimit;
             take.Disabled = clerkFull || _game.Active.Count >= GameEngine.MaxActiveContracts;
             if (take.Disabled) take.TooltipText = clerkFull ? "Сначала сдайте прежний заказ клерка" : $"Уже взято {GameEngine.MaxActiveContracts} контракта";

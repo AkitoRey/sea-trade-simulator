@@ -61,7 +61,9 @@ public partial class PortWindow : Control
         titles.AddChild(_title);
         titles.AddChild(_subtitle);
         header.AddChild(titles);
-        header.AddChild(Gui.Btn("Закрыть", () => _close(), 22));
+        Button closeButton = Gui.Btn("Закрыть", () => _close(), 22);
+        closeButton.SetMeta("tut", "close");
+        header.AddChild(closeButton);
 
         var tabs = new TabContainer { CustomMinimumSize = new Vector2(900, _section == Section.Hold ? 486 : 430) };
         tabs.AddThemeStyleboxOverride("panel", Gui.Box(new Color(0f, 0f, 0f, 0.18f), Color.FromHtml("34506b"), 8, 1, 14f));
@@ -195,7 +197,9 @@ public partial class PortWindow : Control
 
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 5);
-            row.AddChild(BuyButton("Купить 1", good, 1, banned));
+            Button one = BuyButton("Купить 1", good, 1, banned);
+            one.SetMeta("tut", $"buy{g}");
+            row.AddChild(one);
             row.AddChild(BuyButton("Купить 10", good, 10, banned));
             Button max = Gui.Btn("Макс", () => BuyMax(good), 15);
             max.Disabled = banned;
@@ -287,6 +291,7 @@ public partial class PortWindow : Control
                 Button hide = Gui.Btn("В тайник", () => Do(_game.MoveToStash(good, 999)), 14, GoodsUi.ContrabandColor);
                 hide.Disabled = _game.Cargo[g] == 0 || _game.StashUsed >= _game.StashCapacity;
                 hide.TooltipText = "Спрятать сколько влезет";
+                hide.SetMeta("tut", $"hide{g}");
                 row.AddChild(hide);
                 Button take = Gui.Btn("В трюм", () => Do(_game.MoveToHold(good, 999)), 14);
                 take.Disabled = _game.Stash[g] == 0 || ship.FreeCapacity <= 0;
@@ -326,10 +331,12 @@ public partial class PortWindow : Control
         if (_section == Section.Store)
         {
             int provCost = GameEngine.ProvPrice * 5;
-            _services.AddChild(ServiceButton(
+            Button food = ServiceButton(
                 $"Закупить провизию +5     {provCost} золота     (сейчас {_game.Provisions})",
                 _game.Gold >= provCost,
-                () => Do(_game.BuyProvisions())));
+                () => Do(_game.BuyProvisions()));
+            food.SetMeta("tut", "provisions");
+            _services.AddChild(food);
             return;
         }
 
