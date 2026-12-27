@@ -42,7 +42,7 @@ public partial class GameEngine
     };
 
     // Награда = стоимость груза с запасом + премия за хлопоты. Подобрано ботом (см. проверку баланса).
-    public static int HonestBase = 30, HonestPerTon = 12, IllegalBase = 70, IllegalPerTon = 25;
+    public static int HonestBase = 30, HonestPerTon = 9, IllegalBase = 70, IllegalPerTon = 25;
 
     private static readonly double[] TierMul = { 1.0, 1.1, 1.2, 1.3, 1.45, 1.6 };
 
@@ -145,13 +145,13 @@ public partial class GameEngine
 
     private void RefreshOffers(int port, bool force = false)
     {
-        if (!force && _offers[port].Count > 0 && Day - _offerDay[port] < 5)
+        if (!force && Day - _offerDay[port] < OfferRefreshDays)
         {
             return;
         }
         _offerDay[port] = Day;
         _offers[port].Clear();
-        for (int i = 0; i < 3; i++)
+        for (int attempt = 0; attempt < 12 && _offers[port].Count < ClerkOfferCount; attempt++)
         {
             Contract? c = MakeHonest(port);
             if (c != null)
@@ -195,6 +195,11 @@ public partial class GameEngine
         int roll = _rng.Next(100);
         ContractKind kind = roll < 40 ? ContractKind.Delivery : roll < 60 ? ContractKind.Urgent : roll < 85 ? ContractKind.Supply : ContractKind.Find;
 
+        if (kind == ContractKind.Supply && !BigOrdersOpen)
+        {
+            kind = ContractKind.Delivery;
+        }
+
         int good;
         int tons;
         int allow;
@@ -236,8 +241,10 @@ public partial class GameEngine
                 break;
         }
         tons = Math.Min(tons, Ship.CargoCapacity);
-        int reward = (int)Math.Round(tons * ExpectedPrice(to, good) * 0.95 * mul + bounty);
-        int penalty = (int)Math.Round(reward * 0.35);
+        // в насыщенный порт платят меньше; известному контрабандисту купцы платят неохотно
+        double value = tons * ExpectedPrice(to, good) * (1.0 - Glut(to, good)) * 0.95 * mul;
+        int reward = (int)Math.Round((value + bounty) * (MerchantsWary ? 0.85 : 1.0));
+        int penalty = (int)Math.Round(reward * 0.5);
         string gname = Goods[good].Name;
         string dest = _ports[to].Port.Name, into = Into(to);
         (string title, string text) = kind switch
@@ -305,6 +312,7 @@ public partial class GameEngine
             }
             int allow = days + Roll(2, 4);
             int reward = (int)Math.Round(tons * ExpectedPrice(to, good) * 0.95 * 1.2 + (IllegalBase + IllegalPerTon * tons) * kindMul * TierMul[tier]);
+            reward = (int)Math.Round(reward * (1.0 + 0.003 * Math.Max(0, SmugglerFame)));
             int penalty = (int)Math.Round(reward * 0.4);
             string gname = Goods[good].Name, into = Into(to);
             (string title, string text) = kind switch
@@ -350,6 +358,12 @@ public partial class GameEngine
         if (_active.Count >= MaxActiveContracts)
         {
             return Fail($"Уже взято {MaxActiveContracts} контракта: больше нельзя");
+        }
+        if (!c.Illegal && _active.Count(x => !x.Illegal) >= HonestLimit)
+        {
+            return Fail(HonestLimit == 1
+                ? "Клерк: сначала сдайте прежний заказ. Два сразу доверяют только с репутацией торговца от 25"
+                : "Клерк: у вас уже два его заказа, сначала сдайте");
         }
         int cap = c.Kind == ContractKind.Stashed ? StashCapacity : Ship.CargoCapacity;
         if (c.Tons > cap)
@@ -412,6 +426,7 @@ public partial class GameEngine
         int fromStash = c.Tons - fromHold;
         _cargo[c.Good] -= fromHold;
         _stash[c.Good] -= fromStash;
+        Saturate(PortIndex, c.Good, c.Tons);
         if (fromHold > 0)
         {
             Ship.UnloadCargo(fromHold);

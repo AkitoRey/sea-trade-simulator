@@ -78,7 +78,7 @@ public partial class GameEngine
     public const int AmmoBatch = 5;
     public const int AmmoUnitPrice = 3;
     public const int GoodsCount = 8;
-    public static double SeaChance = 0.20, StormBase = 0.22, PirateBase = 0.14;
+    public static double SeaChance = 0.20, StormBase = 0.22, PirateBase = 0.10;
     public const int StartGold = 400;
     public const int StartProvisions = 10;
     public const int SilkIndex = 3;
@@ -137,7 +137,6 @@ public partial class GameEngine
     private readonly double[] _noise = new double[GoodsCount];
     private readonly double[,] _gameVar = new double[6, GoodsCount];
     private readonly double[,] _ask = new double[6, GoodsCount];   // давление на цену покупки
-    private readonly double[,] _bid = new double[6, GoodsCount];   // давление на цену продажи
     private readonly List<JournalEntry> _journal = new();
     private readonly List<WorldEvent> _events = new();
     private int _nextEventDay;
@@ -244,6 +243,7 @@ public partial class GameEngine
         Array.Clear(_stash);
         Array.Clear(_ask);
         Array.Clear(_bid);
+        Array.Clear(_bidDay);
         _journal.Clear();
         _events.Clear();
         Gold = LevelGold(level);
@@ -314,7 +314,7 @@ public partial class GameEngine
 
     private int SellUnit(int good, double extraBid)
     {
-        double price = MarketPrice(good) * 0.95 * (1.0 - Math.Min(0.4, _bid[PortIndex, good] + extraBid));
+        double price = MarketPrice(good) * 0.95 * (1.0 - Math.Min(MaxGlut, Glut(PortIndex, good) + extraBid));
         if (IsBannedHere(good))
         {
             price *= BlackMarketBonus + SmugglerFame * 0.001;   // подпольные покупатели ценят знакомых
@@ -332,7 +332,7 @@ public partial class GameEngine
             return "";
         var best = Enumerable.Range(0, GoodsCount)
             .Where(g => !IsBannedHere(g) && !IsBanned(port, g))
-            .Select(g => (Good: g, Gain: ExpectedPrice(port, g) * 0.95 - Price(g)))
+            .Select(g => (Good: g, Gain: ExpectedPrice(port, g) * 0.95 * (1.0 - Glut(port, g)) - Price(g)))
             .Where(x => x.Gain >= 2)
             .OrderByDescending(x => x.Gain / Price(x.Good))
             .Take(3)
@@ -405,7 +405,7 @@ public partial class GameEngine
         }
         _stash[good] -= tons - fromHold;
         Gold += income;
-        _bid[PortIndex, good] = Math.Min(0.4, _bid[PortIndex, good] + TonPressure * tons);
+        Saturate(PortIndex, good, tons);
 
         bool banned = IsBannedHere(good);
         string text = banned
@@ -636,7 +636,7 @@ public partial class GameEngine
         Note(arrival);
 
         double stormP = StormBase + (days >= 3 ? 0.06 : 0);
-        double pirateP = PirateBase + 0.03 * (days - 2) + Suspicion / 600.0 + (Chapter >= 2 ? 0.04 : 0)
+        double pirateP = PirateBase + LoadedPirateBonus * Ship.CurrentCargo / Ship.CargoCapacity + 0.03 * (days - 2) + Suspicion / 600.0 + (Chapter >= 2 ? 0.04 : 0)
                          + (HasDangerousContractTo(destination) ? 0.12 : 0);
         if (_escorted)
         {
@@ -876,12 +876,15 @@ public partial class GameEngine
         int bonus = _events
             .Where(e => e.Port == port && Day >= e.StartDay && Day <= e.EndDay)
             .Sum(e => e.SearchBonus);
-        double p = BaseSearch[port] + bonus + 0.3 * Suspicion + 2 * Math.Min(bannedHoldTons, 25);
+        // честная репутация даёт «зелёный коридор», честный груз в трюме прикрывает контрабанду
+        double p = BaseSearch[port] + bonus + 0.3 * Suspicion + 2 * Math.Min(bannedHoldTons, 25)
+                   - 0.2 * MerchantRep - 15 * CoverShare;
         return (int)Math.Clamp(Math.Round(p), 0, 95);
     }
 
-    private int StashFindPercent() =>
-        (int)Math.Clamp(Math.Round(20 + 0.5 * Suspicion - 10 * StashLevel), 10, 90);
+    /// <summary>Шанс, что при досмотре найдут тайник, %.</summary>
+    public int StashFindPercent() =>
+        (int)Math.Clamp(Math.Round(20 + 0.5 * Suspicion - 10 * StashLevel - 15 * CoverShare), 5, 90);
 
     private double BribeChance(int port) =>
         Math.Clamp(BribeBase[port] + 0.002 * SmugglerFame - 0.003 * Suspicion, 0.05, 0.9);
@@ -979,6 +982,7 @@ public partial class GameEngine
                 int fine = Math.Min(Gold, c.Fine);
                 Gold -= fine;
                 Seize(c);
+                ChangeMerchant(-CaughtPenalty);
                 ChangeSuspicion(20);
                 ChangeFame(5);
                 text = $"груз конфискован, штраф {fine}";
@@ -1003,6 +1007,7 @@ public partial class GameEngine
                     int fine = Math.Min(Gold, c.Fine);
                     Gold -= fine;
                     Seize(c);
+                    ChangeMerchant(-CaughtPenalty);
                     ChangeSuspicion(25);
                     ChangeFame(5);
                     text = $"взятку не приняли: груз конфискован, штраф {fine}, деньги пропали";
@@ -1067,9 +1072,14 @@ public partial class GameEngine
     private void FinishVoyage()
     {
         CheckEnd();
-        if (!IsOver && !_skipCustoms)
+        if (!IsOver)
         {
-            Customs();
+            PayDuty();
+            if (!_skipCustoms)
+            {
+                Customs();
+                CleanInspection();
+            }
         }
         _skipCustoms = false;
         CheckEnd();
@@ -1164,13 +1174,12 @@ public partial class GameEngine
             Note($"жалованье команде: −{wages}");
         }
         ChangeSuspicion(-days);   // стража постепенно забывает
-        double decay = Math.Pow(PressureDecay, days);
+        double decay = Math.Pow(PressureDecay, days);   // цены покупки успокаиваются; насыщение сбыта считает Glut
         for (int p = 0; p < _ports.Count; p++)
         {
             for (int g = 0; g < GoodsCount; g++)
             {
                 _ask[p, g] *= decay;
-                _bid[p, g] *= decay;
             }
         }
         _events.RemoveAll(e => e.EndDay < Day);

@@ -1,5 +1,6 @@
 using Godot;
 using SeaTradeSimulator;
+using System.Linq;
 using System;
 
 namespace SeaTrade;
@@ -110,7 +111,7 @@ public partial class ContractWindow : Control
 
         if (_mode == Mode.Office)
         {
-            _head.Text = $"Честные заказы клерка. Взято {_game.Active.Count} из {GameEngine.MaxActiveContracts}. Выполнение повышает репутацию торговца.";
+            _head.Text = $"Честные заказы клерка. Взято {_game.Active.Count(x => !x.Illegal)} из {_game.HonestLimit}. Выполнение повышает репутацию торговца.";
         }
         else
         {
@@ -139,6 +140,12 @@ public partial class ContractWindow : Control
         }
 
         var offers = _game.OffersHere(_mode == Mode.Bar);
+        if (_mode != Mode.Bar)
+        {
+            Label note = Gui.Text(_game.ClerkNote, 16, Gui.Muted, true);
+            note.CustomMinimumSize = new Vector2(860, 0);
+            _list.AddChild(note);
+        }
         if (offers.Count == 0)
         {
             _list.AddChild(Gui.Text("Пока предложений нет. Загляните через несколько суток.", 20, Gui.Muted));
@@ -197,8 +204,9 @@ public partial class ContractWindow : Control
         else
         {
             Button take = Gui.Btn("Взять", () => Do(_game.AcceptContract(c.Id)), 18, c.Illegal ? Gui.Red : Gui.Gold);
-            take.Disabled = _game.Active.Count >= GameEngine.MaxActiveContracts;
-            if (take.Disabled) take.TooltipText = $"Уже взято {GameEngine.MaxActiveContracts} контракта";
+            bool clerkFull = !c.Illegal && _game.Active.Count(x => !x.Illegal) >= _game.HonestLimit;
+            take.Disabled = clerkFull || _game.Active.Count >= GameEngine.MaxActiveContracts;
+            if (take.Disabled) take.TooltipText = clerkFull ? "Сначала сдайте прежний заказ клерка" : $"Уже взято {GameEngine.MaxActiveContracts} контракта";
             side.AddChild(take);
         }
         row.AddChild(side);

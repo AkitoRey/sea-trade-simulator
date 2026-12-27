@@ -151,7 +151,7 @@ public partial class TownScene : Control
         if (_title == null) return;
         PortInfo here = _game.CurrentPort;
         _title.Text = here.Port.Name;
-        _sub.Text = $"глубина {here.Depth}  ·  день {_game.Day} из {GameEngine.MaxDay}" +
+        _sub.Text = $"глубина {here.Depth}  ·  день {_game.Day} из {GameEngine.MaxDay}  ·  пошлина {_game.DutyPerTon(_game.PortIndex):0.#} за т" +
                     (GameEngine.BannedGoods(_game.PortIndex).Count > 0 ? $"  ·  стража начеку, запрещено: {Gui.BanList(_game.PortIndex)}" : "");
         _sub.AddThemeColorOverride("font_color", here.Port.BansContraband ? Color.FromHtml("ff9b94") : Gui.Cream);
         UpdateHint();

@@ -466,6 +466,10 @@ public class Game
                     lines.AddRange(Ui.Wrap("«" + GameEngine.Secret(npc) + "»", Width));
                 }
             }
+            if (!illegal)
+            {
+                lines.AddRange(Ui.Wrap(_game.ClerkNote, Width));
+            }
             if (offers.Count == 0)
             {
                 lines.Add("Предложений нет, загляните позже.");
@@ -504,8 +508,11 @@ public class Game
         var rep = new List<string>
         {
             $"Репутация торговца      {Ui.Paint(_game.MerchantRep.ToString("+#;-#;0"), Ui.Green)}   ({Level(_game.MerchantRep)})  скидка на покупки {(int)Math.Round(_game.MerchantRep * 0.05)}%",
+            Ui.Paint($"С {GameEngine.BigOrderRep}: крупные заказы, с {GameEngine.TwoOrdersRep}: два сразу; меньше пошлина и реже обыски.", Ui.Gray),
             $"Слава контрабандиста    {Ui.Paint(_game.SmugglerFame.ToString("+#;-#;0"), Ui.Amber)}   ({Level(_game.SmugglerFame)})  выше цена из-под полы",
+            Ui.Paint($"С {GameEngine.WaryFame} честные купцы сторонятся вас.", Ui.Gray),
             $"Подозрение стражи       {Ui.Paint(_game.Suspicion.ToString(), _game.Suspicion >= 50 ? Ui.Red : Ui.Amber)}/100   каждые 10 очков = +3% к шансу обыска",
+            $"Шанс найти тайник      {_game.StashFindPercent()}%",
             Ui.Paint("Подозрение растёт после находок, спадает на 1 за сутки и от «подмазывания».", Ui.Gray),
             "",
             Ui.Paint("Доверие ключевых людей (0–100):", Ui.Gray),
@@ -535,6 +542,7 @@ public class Game
             {
                 flags += Ui.Paint($"  рейд: шлюпки {GameEngine.LighterFee}", Ui.Gray);
             }
+            flags += Ui.Paint($"  пошлина {_game.DutyDue(routes[i].To)}", Ui.Gray);
             CustomsRisk risk = _game.RiskAt(routes[i].To);
             if (risk.SearchPercent > 0)
             {

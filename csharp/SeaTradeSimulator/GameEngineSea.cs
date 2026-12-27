@@ -464,6 +464,7 @@ public partial class GameEngine
         int fine = Math.Min(Gold, value * 30 * fineMultiplier / 100);
         Gold -= fine;
         TakeAway(items);
+        ChangeMerchant(-CaughtPenalty);
         ChangeSuspicion(15);
         ChangeFame(3);
         kind = NoteKind.Bad;

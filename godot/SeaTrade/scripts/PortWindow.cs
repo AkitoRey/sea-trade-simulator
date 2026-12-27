@@ -179,7 +179,14 @@ public partial class PortWindow : Control
             grid.AddChild(price);
             Label sell = Gui.Text($"{_game.SellPrice(g)}", 20, banned ? GoodsUi.ContrabandColor : Gui.Green);
             sell.CustomMinimumSize = new Vector2(46, 0);
+            double glut = _game.Glut(port, good);
             sell.TooltipText = banned ? "Продажа из-под полы: покупатели рискуют, цена выше" : "";
+            if (glut >= 0.05)
+            {
+                sell.Text += "↓";
+                sell.TooltipText = $"Рынок насыщен вашим товаром: цена ниже на {Math.Round(glut * 100)}%. Пройдёт за {GameEngine.GlutDays} суток.";
+                sell.MouseFilter = MouseFilterEnum.Stop;
+            }
             grid.AddChild(sell);
             Label have = Gui.Text(aboard == 0 ? "0 т" : _game.Stash[g] > 0 ? $"{_game.Cargo[g]}+{_game.Stash[g]} т" : $"{aboard} т", 20);
             have.CustomMinimumSize = new Vector2(70, 0);
@@ -207,7 +214,7 @@ public partial class PortWindow : Control
         _market.AddChild(Gui.Text(
             $"Золото: {_game.Gold}   ·   свободно в трюме: {ship.FreeCapacity} т   ·   тайник {_game.StashUsed}/{_game.StashCapacity} т   ·   подозрение {_game.Suspicion}",
             17, Gui.Muted));
-        _market.AddChild(Gui.Text("Чем больше берёте или продаёте за раз, тем сильнее сдвигается цена. Запрещённое продают только из-под полы.", 14, Gui.Muted));
+        _market.AddChild(Gui.Text("Стрелка ↓: рынок насыщен, цена восстановится за несколько суток. Запрещённое продают только из-под полы.", 14, Gui.Muted));
     }
 
     private Button BuyButton(string text, int good, int tons, bool banned)
@@ -244,7 +251,7 @@ public partial class PortWindow : Control
         cv.AddChild(Gui.Text($"{ship.Name} · капитан {_game.Captain.Name} · осадка {ship.Draft} · корпус {_game.Hull}/{_game.HullMax} · провизия {_game.Provisions}", 19, Gui.Gold));
         cv.AddChild(Gui.Text(
             $"Трюм {ship.CurrentCargo}/{ship.CargoCapacity} т   ·   тайник {_game.StashUsed}/{_game.StashCapacity} т " +
-            $"(шанс найти при досмотре {StashFind()}%)", 16, Gui.Cream));
+            $"(шанс найти при досмотре {_game.StashFindPercent()}%)", 16, Gui.Cream));
         _cargo.AddChild(card);
 
         var grid = new GridContainer { Columns = 5 };
@@ -295,7 +302,7 @@ public partial class PortWindow : Control
             foreach (Contract c in _game.Active)
                 _cargo.AddChild(Gui.Text($"{GameEngine.Goods[c.Good].Name} {c.Tons} т в {GameEngine.Into(c.To)}, до дня {c.Deadline}", 15));
         }
-        _cargo.AddChild(Gui.Text("В тайник прячут только контрабанду. Его ищут реже, чем трюм, но шанс есть всегда.", 14, Gui.Muted));
+        _cargo.AddChild(Gui.Text("В тайник прячут только контрабанду. Чем больше в трюме честного товара, тем хуже стража ищет.", 14, Gui.Muted));
     }
 
     private static void Compact(Button b)
@@ -309,7 +316,6 @@ public partial class PortWindow : Control
         }
     }
 
-    private int StashFind() => (int)Math.Clamp(Math.Round(20 + 0.5 * _game.Suspicion - 10 * _game.StashLevel), 10, 90);
 
     // ---------- услуги ----------
     private void BuildServices()

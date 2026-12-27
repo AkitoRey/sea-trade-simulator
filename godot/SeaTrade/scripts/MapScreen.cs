@@ -410,6 +410,9 @@ public partial class MapScreen : Node2D
 				if (_game.Provisions < days) text += " — не хватит!";
 				else if (_game.NeedsLighters(_hover)) text += $" — рейд, шлюпки {GameEngine.LighterFee} золота";
 
+				int duty = _game.DutyDue(_hover);
+				text += duty > 0 ? $"\nПошлина за ваш груз: {duty}" : $"\nПошлина: {_game.DutyPerTon(_hover):0.#} за т честного товара";
+
 				CustomsRisk risk = _game.RiskAt(_hover);
 				if (risk.BannedInHold + risk.BannedInStash > 0)
 				{
@@ -773,12 +776,14 @@ public partial class MapScreen : Node2D
 		string body =
 			$"Репутация торговца: {m}  ({RepWord(m)})\n" +
 			(discount >= 0 ? $"    скидка на покупки {discount:0.#}%\n" : $"    наценка на покупки {-discount:0.#}%\n") +
-			"    растёт от честных сделок, падает от схваток со стражей\n\n" +
+			$"    с {GameEngine.BigOrderRep} крупные заказы, с {GameEngine.TwoOrdersRep} два заказа сразу; меньше пошлина и реже обыски\n" +
+			"    растёт от честных сделок, падает, если поймали с контрабандой\n\n" +
 			$"Слава контрабандиста: {f}  ({RepWord(f)})\n" +
 			$"    цена запрещённого из-под полы {(f >= 0 ? "+" : "−")}{Math.Abs(f * 0.05):0.#}%, взятки удаются чаще\n" +
+			$"    выше плата за тёмные заказы; с {GameEngine.WaryFame} честные купцы сторонятся вас\n" +
 			"    растёт от продажи запрещённого и от находок на досмотре\n\n" +
 			$"Подозрение стражи: {s} / 100\n" +
-			$"    шанс обыска в портах +{(int)Math.Round(0.3 * s)}%, шанс найти тайник {_game.RiskAt(_game.PortIndex).StashFindPercent}%\n" +
+			$"    шанс обыска в портах +{(int)Math.Round(0.3 * s)}%, шанс найти тайник {_game.StashFindPercent()}%\n" +
 			"    спадает на 1 за сутки; можно «подмазать» стражу в порт-конторе\n\n" +
 			"Доверие ключевых людей:\n" + TrustLines() + "\n\n" +
 			$"{GameEngine.ChapterName(_game.Chapter)}. Долг: собрано {_game.Progress} из {_game.Goal}" +
