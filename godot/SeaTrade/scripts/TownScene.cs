@@ -64,6 +64,10 @@ public partial class TownScene : Control
     private Npc _talking;
     private ContractWindow _contracts;
 
+    /// <summary>Открыт разговор, лавка или трюм: верхней панели в это время не место.</summary>
+    public bool Talking => _dialogue != null || _shop != null || _contracts != null;
+    private Rect2 _shipRect;
+
     public void Setup(GameEngine game, Action changed, Action<string, bool> notify, Action close)
     {
         _game = game;
@@ -85,8 +89,8 @@ public partial class TownScene : Control
         Gui.Outline(_title, 14);
         _title.HorizontalAlignment = HorizontalAlignment.Center;
         _title.AnchorRight = 1f;
-        _title.OffsetTop = 84;
-        _title.OffsetBottom = 150;
+        _title.OffsetTop = 96;
+        _title.OffsetBottom = 162;
         _title.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_title);
 
@@ -94,8 +98,8 @@ public partial class TownScene : Control
         Gui.Outline(_sub, 8);
         _sub.HorizontalAlignment = HorizontalAlignment.Center;
         _sub.AnchorRight = 1f;
-        _sub.OffsetTop = 148;
-        _sub.OffsetBottom = 182;
+        _sub.OffsetTop = 162;
+        _sub.OffsetBottom = 192;
         _sub.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_sub);
 
@@ -103,8 +107,8 @@ public partial class TownScene : Control
         Gui.Outline(_hint, 8);
         _hint.HorizontalAlignment = HorizontalAlignment.Center;
         _hint.AnchorRight = 1f;
-        _hint.OffsetTop = 184;
-        _hint.OffsetBottom = 214;
+        _hint.OffsetTop = 194;
+        _hint.OffsetBottom = 222;
         _hint.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_hint);
 
@@ -119,13 +123,13 @@ public partial class TownScene : Control
 
         for (int i = 0; i < 5; i++)
         {
-            _plaqueName[i] = Gui.Text(TownData.BuildingName(_npcs[i].Kind, _port), 24, Gui.Cream);
+            _plaqueName[i] = Gui.Text(TownData.BuildingName(_npcs[i].Kind, _port), 19, Gui.Cream);
             Gui.Outline(_plaqueName[i], 9);
             _plaqueName[i].HorizontalAlignment = HorizontalAlignment.Center;
             _plaqueName[i].MouseFilter = MouseFilterEnum.Ignore;
             AddChild(_plaqueName[i]);
 
-            _plaqueNpc[i] = Gui.Text($"{_npcs[i].Role} {_npcs[i].Name}", 15, Gui.Muted);
+            _plaqueNpc[i] = Gui.Text($"{_npcs[i].Role}\n{_npcs[i].Name}", 14, Gui.Muted);
             Gui.Outline(_plaqueNpc[i], 6);
             _plaqueNpc[i].HorizontalAlignment = HorizontalAlignment.Center;
             _plaqueNpc[i].MouseFilter = MouseFilterEnum.Ignore;
@@ -177,11 +181,13 @@ public partial class TownScene : Control
             _plaqueName[i].Position = new Vector2(_rects[i].Position.X - gap * 0.4f, _baseY + 8f);
             _plaqueName[i].Size = new Vector2(bw + gap * 0.8f, 32f);
             _plaqueNpc[i].Position = new Vector2(_rects[i].Position.X - gap * 0.4f, _baseY + 38f);
-            _plaqueNpc[i].Size = new Vector2(bw + gap * 0.8f, 22f);
+            _plaqueNpc[i].Size = new Vector2(bw + gap * 0.8f, 40f);
         }
 
         _shipLabel.Position = new Vector2(s.X * 0.72f - 180f, s.Y * 0.945f);
         _shipLabel.Size = new Vector2(360f, 28f);
+        // кораблик: нижняя часть экрана вокруг корпуса и мачт (ниже подписей зданий)
+        _shipRect = new Rect2(s.X * 0.72f - 180f, _baseY + 80f, 360f, s.Y - _baseY - 80f);
     }
 
     // ---------- ввод ----------
@@ -200,12 +206,20 @@ public partial class TownScene : Control
     {
         if (@event is InputEventMouseMotion mm)
         {
-            SetHover(HitTest(mm.Position));
+            int over = HitTest(mm.Position);
+            SetHover(over);
+            if (over < 0)
+            {
+                bool onShip = _shipRect.HasPoint(mm.Position);
+                MouseDefaultCursorShape = onShip ? CursorShape.PointingHand : CursorShape.Arrow;
+                _shipLabel.Text = onShip ? $"{_game.Ship.Name}: заглянуть в трюм" : _game.Ship.Name;
+            }
         }
         else if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
         {
             int i = HitTest(mb.Position);
             if (i >= 0) OpenNpc(i);
+            else if (_shipRect.HasPoint(mb.Position)) ShowHold();
         }
     }
 
@@ -233,7 +247,16 @@ public partial class TownScene : Control
         if (_hint == null) return;
         _hint.Text = _hover >= 0
             ? $"{TownData.BuildingName(_npcs[_hover].Kind, _port)}: {_npcs[_hover].Role} {_npcs[_hover].Name}. Нажми, чтобы зайти"
-            : "Нажми на здание, чтобы зайти";
+            : "Нажми на здание, чтобы зайти, или на корабль, чтобы заглянуть в трюм";
+    }
+
+    // ---------- трюм ----------
+    private void ShowHold()
+    {
+        if (Talking) return;
+        _shop = new PortWindow();
+        _shop.Setup(_game, _changed, _notify, CloseShop, PortWindow.Section.Hold, $"«{_game.Ship.Name}»");
+        AddChild(_shop);
     }
 
     // ---------- разговоры и торговля ----------
@@ -746,7 +769,7 @@ public partial class TownScene : Control
             new[] { shallow, shallow, deep, deep });
 
         // корабль у причала, вид сбоку
-        Vector2 at = new(w * 0.72f, seaTop + (h - seaTop) * 0.34f);
+        Vector2 at = new(w * 0.72f, seaTop + (h - seaTop) * 0.56f);
         DrawDockedShip(at);
 
         // волны поверх корпуса
@@ -777,7 +800,7 @@ public partial class TownScene : Control
         float mastH = 175f * look.Len;
         Color mastColor = new(0.28f, 0.19f, 0.12f);
 
-        DrawSetTransform(at + new Vector2(0f, Mathf.Sin(_time * 1.3f) * 3f), Mathf.Sin(_time * 1.1f) * 0.025f, Vector2.One);
+        DrawSetTransform(at + new Vector2(0f, Mathf.Sin(_time * 1.3f) * 3f), Mathf.Sin(_time * 1.1f) * 0.025f, new Vector2(0.72f, 0.72f));
 
         // паруса и мачты
         for (int k = 0; k < look.Masts.Length; k++)

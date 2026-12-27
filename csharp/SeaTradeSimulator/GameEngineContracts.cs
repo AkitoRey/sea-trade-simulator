@@ -42,7 +42,7 @@ public partial class GameEngine
     };
 
     // Награда = стоимость груза с запасом + премия за хлопоты. Подобрано ботом (см. проверку баланса).
-    public static int HonestBase = 20, HonestPerTon = 9, IllegalBase = 70, IllegalPerTon = 25;
+    public static int HonestBase = 30, HonestPerTon = 12, IllegalBase = 70, IllegalPerTon = 25;
 
     private static readonly double[] TierMul = { 1.0, 1.1, 1.2, 1.3, 1.45, 1.6 };
 

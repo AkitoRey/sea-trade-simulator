@@ -375,9 +375,9 @@ public partial class GameEngine
         double chance = Wanted switch
         {
             0 => ContrabandIn(_cargo) + ContrabandIn(_stash) > 0 ? 0.07 : 0,
-            1 => 0.15,
-            2 => 0.25,
-            _ => 0.35,
+            1 => 0.10,
+            2 => 0.18,
+            _ => 0.26,
         };
         return chance * (Level == Difficulty.Cabin ? 0.6 : Level == Difficulty.Wolf ? 1.3 : 1.0);
     }

@@ -28,7 +28,7 @@ public partial class Hud : PanelContainer
         OffsetTop = 10;
 
         var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 14);
+        row.AddThemeConstantOverride("separation", 10);
         AddChild(row);
 
         var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -36,10 +36,12 @@ public partial class Hud : PanelContainer
         _portLabel = Gui.Text("", 16, Gui.Muted);
         left.AddChild(_shipLabel);
         left.AddChild(_portLabel);
+        _shipLabel.ClipText = true;
+        _portLabel.ClipText = true;
         row.AddChild(left);
 
         (_day, _dayBar, _) = Stat(row, "ДЕНЬ", Gui.Sea, 80f);
-        (_gold, _goldBar, _) = Stat(row, "ЗОЛОТО", Gui.Gold, 130f);
+        (_gold, _goldBar, _) = Stat(row, "ЗОЛОТО", Gui.Gold, 90f);
         (_prov, _provBar, _) = Stat(row, "ПРОВИЗИЯ", Gui.Green, 80f);
         (_hull, _hullBar, _) = Stat(row, "КОРПУС", Gui.Green, 100f);
         (_cargo, _cargoBar, _) = Stat(row, "ТРЮМ", Gui.Sea, 100f);
@@ -77,14 +79,13 @@ public partial class Hud : PanelContainer
         if (_game == null || _shipLabel == null) return;
         BaseShip ship = _game.Ship;
         _shipLabel.Text = $"{ship.Name} · капитан {_game.Captain.Name}";
-        _portLabel.Text = sailing ? "в море…" : $"порт {_game.CurrentPort.Port.Name} · глубина {_game.CurrentPort.Depth}";
+        string place = sailing ? "в море…" : _game.CurrentPort.Port.Name;
+        _portLabel.Text = _game.HasInstallment ? $"{place} · взнос {_game.NextPayment} до дня {_game.NextPaymentDay}" : place;
 
         _day.Text = $"{_game.Day} / {GameEngine.MaxDay}";
         Gui.SetBar(_dayBar, _game.Day, GameEngine.MaxDay);
 
-        _gold.Text = _game.HasInstallment
-            ? $"{_game.Gold} · взнос {_game.NextPayment} до дня {_game.NextPaymentDay}"
-            : $"{_game.Progress} / {_game.Goal}";
+        _gold.Text = $"{_game.Gold}";
         Gui.SetBar(_goldBar, Math.Min(_game.Progress, _game.Goal), _game.Goal);
 
         _prov.Text = $"{_game.Provisions} ед.";

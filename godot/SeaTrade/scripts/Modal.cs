@@ -32,12 +32,26 @@ public static class Modal
         v.AddChild(Gui.Text(title, 34, accent));
         Label text = Gui.Text(body, 18, null, true);
         text.CustomMinimumSize = new Vector2(width, 0f);
-        v.AddChild(text);
+        if (body.Split('\n').Length > 14)
+        {
+            var scroll = new ScrollContainer
+            {
+                CustomMinimumSize = new Vector2(width + 14f, 430f),
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            };
+            scroll.AddChild(text);
+            v.AddChild(scroll);
+        }
+        else
+        {
+            v.AddChild(text);
+        }
 
         foreach (Choice choice in choices)
         {
             Button b = Gui.Btn(choice.Text, choice.OnClick, 19, accent);
             b.Disabled = !choice.Enabled;
+            b.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             b.CustomMinimumSize = new Vector2(width, 48f);
             v.AddChild(b);
         }

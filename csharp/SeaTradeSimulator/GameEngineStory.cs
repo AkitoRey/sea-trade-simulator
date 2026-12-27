@@ -19,7 +19,7 @@ public sealed record UpgradeInfo(Upgrade Id, string Name, int Price, string Desc
 public partial class GameEngine
 {
     /// <summary>График долга: к какому дню и сколько. Последняя часть закрывается расчётом.</summary>
-    public static readonly (int Day, int Amount)[] Installments = { (10, 300), (20, 600), (30, 900), (45, 2400) };
+    public static readonly (int Day, int Amount)[] Installments = { (12, 200), (22, 400), (32, 600), (45, 1800) };
     public const int LateDays = 5;          // отсрочка после первой просрочки
     public const int LateHullDamage = 30;
     public static int FinalGrace = 3;          // если деньги собраны, Грэй ждёт ещё столько суток после срока
@@ -89,7 +89,9 @@ public partial class GameEngine
         EndingTitle = "";
         _story.Enqueue(new StoryItem("Письмо старика Грэя",
             $"Капитан {Captain.Name}!\n\n" +
-            $"Верфь Грэя дала «Лунному Приливу» корабль в долг: {Goal} золотых, срок {MaxDay} суток. Потом судно уйдёт с молотка, и вы тоже.\n\n" +
+            $"Напоминаю, как обстоят дела. Я Грэй, хозяин верфи в Лунной Гавани. Ваша торговая компания «Лунный Прилив» взяла у меня " +
+            $"корабль «{Ship.Name}» в долг. Теперь вы должны мне {Goal} золотых, и срок на это {MaxDay} суток. " +
+            "Не вернёте, корабль снова мой.\n\n" +
             "Начните с «Солёного якоря» в Лунной Гавани: хозяин, Борис Марен по прозвищу Крюк, знает, где платят. " +
             "Только держитесь подальше от Веры Кассель из Штормграда. Она читает чужие трюмы лучше, чем свои бумаги.\n\n" +
             "Платить будете частями: " +

@@ -324,6 +324,7 @@ public partial class MapScreen : Node2D
 	// ---------- кадр ----------
 	public override void _Process(double delta)
 	{
+		if (_hud != null) _hud.Visible = _town == null || !_town.Talking;
 		float dt = (float)delta;
 		_time += dt;
 
@@ -404,6 +405,8 @@ public partial class MapScreen : Node2D
 			{
 				text = $"Плыть в {name}: {days} сут., провизии {_game.Provisions}";
 				if (_game.Damaged) text += " (корпус разбит: +1 сутки)";
+				string tip = _game.TradeTip(_hover);
+				if (tip.Length > 0) text += "\n" + tip;
 				if (_game.Provisions < days) text += " — не хватит!";
 				else if (_game.NeedsLighters(_hover)) text += $" — рейд, шлюпки {GameEngine.LighterFee} золота";
 

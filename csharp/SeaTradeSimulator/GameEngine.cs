@@ -84,12 +84,12 @@ public partial class GameEngine
     public const int SilkIndex = 3;
     public const int GuardsBribePrice = 80;
     /// <summary>Насколько каждая проданная или купленная тонна двигает цену, и как быстро рынок «успокаивается».</summary>
-    public static double PressurePerTon = 0.013;
-    public static double PressureDecay = 0.87;
-    public static double LegalSpread = 0.8;        // насколько сильно отличаются цены на законный товар между портами
+    public static double PressurePerTon = 0.012;
+    public static double PressureDecay = 0.85;
+    public static double LegalSpread = 1.0;        // насколько сильно отличаются цены на законный товар между портами
     public static double BlackMarketBonus = 1.35;   // надбавка за продажу запрещённого из-под полы
     public const int LighterFee = 40;               // шлюпки с рейда: галеону в мелкий порт
-    private static readonly int[] WagePerDay = { 3, 5, 6 };
+    private static readonly int[] WagePerDay = { 1, 2, 3 };
 
     public static readonly IReadOnlyList<GoodInfo> Goods = new GoodInfo[]
     {
@@ -324,6 +324,22 @@ public partial class GameEngine
 
     /// <summary>Цена покупки одной тонны в текущем порту.</summary>
     public int Price(int good) => BuyUnit(good, 0);
+
+    /// <summary>Подсказка: что из здешних товаров выгоднее всего везти в порт (до трёх названий).</summary>
+    public string TradeTip(int port)
+    {
+        if (port == PortIndex)
+            return "";
+        var best = Enumerable.Range(0, GoodsCount)
+            .Where(g => !IsBannedHere(g) && !IsBanned(port, g))
+            .Select(g => (Good: g, Gain: ExpectedPrice(port, g) * 0.95 - Price(g)))
+            .Where(x => x.Gain >= 2)
+            .OrderByDescending(x => x.Gain / Price(x.Good))
+            .Take(3)
+            .Select(x => $"{Goods[x.Good].Name} (+{(int)x.Gain} за т)")
+            .ToList();
+        return best.Count == 0 ? "" : "выгодно везти: " + string.Join(", ", best);
+    }
 
     /// <summary>Цена продажи одной тонны в текущем порту.</summary>
     public int SellPrice(int good) => SellUnit(good, 0);
@@ -724,7 +740,7 @@ public partial class GameEngine
     /// Ответ на пиратов. Если нечем стрелять (OutOfAmmunitionException), возвращает Ok = false,
     /// событие остаётся, и игрок выбирает другое решение.
     /// </summary>
-    private const int ReefDamage = 25;
+    private const int ReefDamage = 12;
 
     // Побитое судно набирает воду: груз страдает сильнее.
     private (int Min, int Max) StormRange(int expected)
@@ -733,7 +749,7 @@ public partial class GameEngine
         return (Math.Clamp(expected / 2 + extra, 0, 100), Math.Clamp(expected * 3 / 2 + extra, 0, 100));
     }
 
-    private static int StormDamage(int percent, int power) => percent / 4 + power;
+    private static int StormDamage(int percent, int power) => percent / 6 + power / 2;
 
     public ActionResult ResolvePirates(PirateAction action)
     {

@@ -13,7 +13,7 @@ public partial class PortWindow : Control
     private Action _close;
 
     /// <summary>Какое здание открыто: от этого зависит, какие страницы видит игрок.</summary>
-    public enum Section { Market, Shipyard, Store }
+    public enum Section { Market, Shipyard, Store, Hold }
 
     private Section _section = Section.Market;
     private string _titleText;
@@ -63,7 +63,7 @@ public partial class PortWindow : Control
         header.AddChild(titles);
         header.AddChild(Gui.Btn("Закрыть", () => _close(), 22));
 
-        var tabs = new TabContainer { CustomMinimumSize = new Vector2(900, 430) };
+        var tabs = new TabContainer { CustomMinimumSize = new Vector2(900, _section == Section.Hold ? 486 : 430) };
         tabs.AddThemeStyleboxOverride("panel", Gui.Box(new Color(0f, 0f, 0f, 0.18f), Color.FromHtml("34506b"), 8, 1, 14f));
         tabs.AddThemeStyleboxOverride("tab_selected", Gui.Box(Color.FromHtml("2a5f90"), Gui.Gold, 8, 2, 10f));
         tabs.AddThemeStyleboxOverride("tab_unselected", Gui.Box(Color.FromHtml("1d4468"), Color.FromHtml("34506b"), 8, 1, 10f));
@@ -82,6 +82,11 @@ public partial class PortWindow : Control
             pages.Add(_market);
             pages.Add(_cargo);
         }
+        else if (_section == Section.Hold)
+        {
+            _cargo = new VBoxContainer { Name = "Трюм и тайник" };
+            pages.Add(_cargo);
+        }
         else
         {
             _services = new VBoxContainer { Name = _section == Section.Shipyard ? "Верфь" : "Лавка" };
@@ -89,7 +94,7 @@ public partial class PortWindow : Control
         }
         foreach (VBoxContainer page in pages)
         {
-            page.AddThemeConstantOverride("separation", 12);
+            page.AddThemeConstantOverride("separation", page == _cargo ? 6 : 12);
             page.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             var scroll = new ScrollContainer { Name = page.Name, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
             scroll.AddChild(page);
@@ -105,9 +110,11 @@ public partial class PortWindow : Control
         if (_title == null) return;
         PortInfo here = _game.CurrentPort;
         _title.Text = _titleText ?? $"Порт {here.Port.Name}";
-        _subtitle.Text = $"{here.Port.Name} · глубина {here.Depth}" +
+        _subtitle.Text = _section == Section.Hold
+            ? $"капитан {_game.Captain.Name} · стоим в порту {here.Port.Name} · день {_game.Day} из {GameEngine.MaxDay} · золото {_game.Gold}"
+            : $"{here.Port.Name} · глубина {here.Depth}" +
                          (GameEngine.BannedGoods(_game.PortIndex).Count > 0 ? $" · запрещено: {Gui.BanList(_game.PortIndex)}" : "") +
-                         $" · день {_game.Day} из {GameEngine.MaxDay}";
+                         $" · день {_game.Day} из {GameEngine.MaxDay} · золото {_game.Gold}";
         if (_market != null) BuildMarket();
         if (_cargo != null) BuildCargo();
         if (_services != null) BuildServices();
@@ -234,7 +241,7 @@ public partial class PortWindow : Control
         var cv = new VBoxContainer();
         cv.AddThemeConstantOverride("separation", 2);
         card.AddChild(cv);
-        cv.AddChild(Gui.Text($"{ship.Name} · капитан {_game.Captain.Name} · осадка {ship.Draft} · корпус {_game.Hull}/{_game.HullMax}", 19, Gui.Gold));
+        cv.AddChild(Gui.Text($"{ship.Name} · капитан {_game.Captain.Name} · осадка {ship.Draft} · корпус {_game.Hull}/{_game.HullMax} · провизия {_game.Provisions}", 19, Gui.Gold));
         cv.AddChild(Gui.Text(
             $"Трюм {ship.CurrentCargo}/{ship.CargoCapacity} т   ·   тайник {_game.StashUsed}/{_game.StashCapacity} т " +
             $"(шанс найти при досмотре {StashFind()}%)", 16, Gui.Cream));
@@ -242,7 +249,7 @@ public partial class PortWindow : Control
 
         var grid = new GridContainer { Columns = 5 };
         grid.AddThemeConstantOverride("h_separation", 18);
-        grid.AddThemeConstantOverride("v_separation", 5);
+        grid.AddThemeConstantOverride("v_separation", 3);
         foreach (string h in new[] { "Товар", "Трюм", "В трюме", "В тайнике", "" })
         {
             grid.AddChild(Gui.Text(h, 14, Gui.Muted));
@@ -277,11 +284,29 @@ public partial class PortWindow : Control
                 Button take = Gui.Btn("В трюм", () => Do(_game.MoveToHold(good, 999)), 14);
                 take.Disabled = _game.Stash[g] == 0 || ship.FreeCapacity <= 0;
                 row.AddChild(take);
+                foreach (Button b in new[] { hide, take }) Compact(b);
             }
             grid.AddChild(row);
         }
         _cargo.AddChild(grid);
+        if (_section == Section.Hold && _game.Active.Count > 0)
+        {
+            _cargo.AddChild(Gui.Text("Обещано по заказам:", 15, Gui.Gold));
+            foreach (Contract c in _game.Active)
+                _cargo.AddChild(Gui.Text($"{GameEngine.Goods[c.Good].Name} {c.Tons} т в {GameEngine.Into(c.To)}, до дня {c.Deadline}", 15));
+        }
         _cargo.AddChild(Gui.Text("В тайник прячут только контрабанду. Его ищут реже, чем трюм, но шанс есть всегда.", 14, Gui.Muted));
+    }
+
+    private static void Compact(Button b)
+    {
+        b.CustomMinimumSize = new Vector2(0, 32);
+        foreach (string state in new[] { "normal", "hover", "pressed", "disabled" })
+        {
+            var box = (StyleBoxFlat)b.GetThemeStylebox(state).Duplicate();
+            box.ContentMarginTop = box.ContentMarginBottom = 3;
+            b.AddThemeStyleboxOverride(state, box);
+        }
     }
 
     private int StashFind() => (int)Math.Clamp(Math.Round(20 + 0.5 * _game.Suspicion - 10 * _game.StashLevel), 10, 90);
