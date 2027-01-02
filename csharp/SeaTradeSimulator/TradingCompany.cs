@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace SeaTradeSimulator
 {
@@ -8,18 +8,19 @@ namespace SeaTradeSimulator
     public class TradingCompany
     {
         // BaseShip абстрактный, поэтому корабль передаётся готовым.
-        // Компания единственный владелец и наружу его не отдаёт.
+        // Компания единственный владелец.
         private readonly BaseShip _ship;
 
         public TradingCompany(string name, BaseShip ship)
         {
             Name = name;
             _ship = ship;
-
-            Console.WriteLine($"Торговая компания {Name} создана.");
         }
 
         public string Name { get; }
+
+        /// <summary>Корабль компании: создаётся для неё и живёт вместе с ней.</summary>
+        public BaseShip Ship => _ship;
 
         public void LoadCargo(int weight) => _ship.LoadCargo(weight);
 

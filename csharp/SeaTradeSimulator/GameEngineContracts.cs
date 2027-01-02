@@ -439,7 +439,7 @@ public partial class GameEngine
         TutorialDelivered(c.Id);
         bool late = RivalWasFirst(c);
         int reward = PayFor(c, Day);
-        Gold += reward;
+        Purse += new Gold(reward);
         ContractsDone++;
         if (c.Illegal)
         {
@@ -488,7 +488,7 @@ public partial class GameEngine
         _active.Remove(c);
         ContractsFailed++;
         int fine = Math.Min(Gold, c.Penalty);
-        Gold -= fine;
+        Purse -= new Gold(fine);
         ChangeTrust(c.Giver, c.Kind == ContractKind.Final ? -15 : -8);
         if (c.Illegal)
         {

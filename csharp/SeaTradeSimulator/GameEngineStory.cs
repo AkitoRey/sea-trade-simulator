@@ -160,7 +160,7 @@ public partial class GameEngine
         Note("просрочен взнос Грэю: корпус повреждён, стража настороже", NoteKind.Bad);
     }
 
-    public bool CanPayInterim => CanAct() && PortIndex == 0 && HasInstallment && Gold >= NextPayment;
+    public bool CanPayInterim => CanAct() && PortIndex == 0 && HasInstallment && Purse >= new Gold(NextPayment);
 
     public ActionResult PayInterim()
     {
@@ -168,10 +168,10 @@ public partial class GameEngine
             return Fail("Платить Грэю можно в Порт-конторе Лунной Гавани");
         if (!HasInstallment)
             return Fail("Остался только окончательный расчёт");
-        if (Gold < NextPayment)
+        if (Purse < new Gold(NextPayment))
             return Fail($"Для взноса нужно {NextPayment} золота");
         int amount = NextPayment;
-        Gold -= amount;
+        Purse -= new Gold(amount);
         PaidToGrey += amount;
         InstallmentsPaid++;
         _surcharge = 0;
@@ -330,7 +330,7 @@ public partial class GameEngine
         {
             return "На шлюпе нет орудийной палубы";
         }
-        if (Gold < info.Price)
+        if (Purse < new Gold(info.Price))
         {
             return $"Нужно {info.Price} золота";
         }
@@ -349,7 +349,7 @@ public partial class GameEngine
             return Fail(why);
         }
         UpgradeInfo info = UpgradeList[(int)u];
-        Gold -= info.Price;
+        Purse -= new Gold(info.Price);
         _upg[(int)u] = true;
         switch (u)
         {

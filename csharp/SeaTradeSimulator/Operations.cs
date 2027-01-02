@@ -8,15 +8,19 @@ public class VoyageLog : IDisposable
 {
     private readonly string _title;
 
-    public VoyageLog(string title)
+    private readonly Action<string> _output;
+
+    /// <summary>output — куда писать: в демонстрации в консоль, в игре в судовой журнал.</summary>
+    public VoyageLog(string title, Action<string>? output = null)
     {
         _title = title;
-        Console.WriteLine($"  [журнал «{_title}» открыт]");
+        _output = output ?? Console.WriteLine;
+        _output($"  [журнал «{_title}» открыт]");
     }
 
-    public void Write(string record) => Console.WriteLine($"  [журнал] {record}");
+    public void Write(string record) => _output($"  [журнал] {record}");
 
-    public void Dispose() => Console.WriteLine($"  [журнал «{_title}» закрыт]");
+    public void Dispose() => _output($"  [журнал «{_title}» закрыт]");
 }
 
 public static class Operations
@@ -46,7 +50,7 @@ public static class Operations
         else
         {
             Console.WriteLine($"  {ship.Name}: безоружен, уходим от боя");
-            ship.UseSpecialAction();
+            Console.WriteLine($"  {ship.UseSpecialAction()}");
         }
     }
 

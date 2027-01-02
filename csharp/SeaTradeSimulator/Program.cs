@@ -59,7 +59,7 @@ Section("1. Коллекции");
         Console.WriteLine($"    {ship.Name}: трюм {ship.CurrentCargo}/{ship.CargoCapacity} т, осадка {ship.Draft}");
     }
 
-    var journal = new Journal(3);
+    var journal = new Journal<string>(3);
     journal.Add("вышли из Барнаула");
     journal.Add("шторм у мыса");
     journal.Add("пришли в Бийск");

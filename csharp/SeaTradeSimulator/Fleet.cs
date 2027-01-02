@@ -20,6 +20,10 @@ public class Fleet<T> where T : BaseShip
     public void Add(T ship)
     {
         ArgumentNullException.ThrowIfNull(ship);
+        if (_ships.Contains(ship))   // сравнение по Equals (ЛР 4)
+        {
+            throw new SeaTradeException($"судно «{ship.Name}» уже есть во флоте");
+        }
         _ships.Add(ship);
     }
 

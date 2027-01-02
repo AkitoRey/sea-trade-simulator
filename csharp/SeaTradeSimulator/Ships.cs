@@ -6,6 +6,10 @@ public class TradeSloop : BaseShip
     public TradeSloop(string name, int cargoCapacity, Port homePort)
         : base(name, cargoCapacity, homePort) { }
 
+    private TradeSloop(TradeSloop other, string name) : base(other, name) { }
+
+    public override BaseShip Clone(string name) => new TradeSloop(this, name);
+
     public new string GetKind() => "шлюп";   // скрывает BaseShip.GetKind (раннее связывание)
 
     public override int Draft => 2;
@@ -13,8 +17,7 @@ public class TradeSloop : BaseShip
     public override string Describe() =>
         $"{base.Describe()}, шлюп (мелкие порты доступны, оружия нет)";
 
-    public override void UseSpecialAction() =>
-        Console.WriteLine($"  {Name}: ускользание — побег из боя без потерь.");
+    public override string UseSpecialAction() => $"{Name}: ускользание — побег из боя без потерь";
 }
 
 /// <summary>
@@ -36,6 +39,14 @@ public class NavyFrigate : BaseShip, IArmed
         _maxVolleys = volleys;
     }
 
+    private NavyFrigate(NavyFrigate other, string name) : base(other, name)
+    {
+        _volleysLeft = other._volleysLeft;
+        _maxVolleys = other._maxVolleys;
+    }
+
+    public override BaseShip Clone(string name) => new NavyFrigate(this, name);
+
     public new string GetKind() => "фрегат";
 
     // BaseShip
@@ -44,8 +55,7 @@ public class NavyFrigate : BaseShip, IArmed
     public override string Describe() =>
         $"{base.Describe()}, фрегат (урон от пиратов снижен), залпов: {_volleysLeft}";
 
-    public override void UseSpecialAction() =>
-        Console.WriteLine($"  {Name}: эскортирование — караван под охраной.");
+    public override string UseSpecialAction() => $"{Name}: эскортирование — караван под охраной";
 
     // IArmed
     public string UnitName => $"Фрегат «{Name}»";
@@ -87,6 +97,14 @@ public sealed class Galleon : BaseShip, IArmed
         _maxVolleys = volleys;
     }
 
+    private Galleon(Galleon other, string name) : base(other, name)
+    {
+        _volleysLeft = other._volleysLeft;
+        _maxVolleys = other._maxVolleys;
+    }
+
+    public override BaseShip Clone(string name) => new Galleon(this, name);
+
     public new string GetKind() => "галеон";
 
     // BaseShip
@@ -96,8 +114,7 @@ public sealed class Galleon : BaseShip, IArmed
     public override string Describe() =>
         $"Галеон «{Name}», осадка {Draft} (только глубокие порты), залпов: {_volleysLeft}";
 
-    public override void UseSpecialAction() =>
-        Console.WriteLine($"  {Name}: залповый огонь и абордажный захват.");
+    public override string UseSpecialAction() => $"{Name}: залповый огонь и абордажный захват";
 
     // IArmed
     public string UnitName => $"Галеон «{Name}»";

@@ -137,7 +137,7 @@ public partial class GameEngine
     private readonly double[] _noise = new double[GoodsCount];
     private readonly double[,] _gameVar = new double[6, GoodsCount];
     private readonly double[,] _ask = new double[6, GoodsCount];   // давление на цену покупки
-    private readonly List<JournalEntry> _journal = new();
+    private readonly Journal<JournalEntry> _journal = new(50);
     private readonly List<WorldEvent> _events = new();
     private int _nextEventDay;
     private bool _fameGivenHere;
@@ -151,13 +151,19 @@ public partial class GameEngine
     }
 
     // ---------- состояние (наружу только чтение) ----------
-    public BaseShip Ship { get; private set; } = null!;
+    /// <summary>Компания владеет кораблём (композиция, ЛР 2).</summary>
+    public TradingCompany Company { get; private set; } = null!;
+    public BaseShip Ship => Company.Ship;
     public Captain Captain { get; private set; } = null!;
     public ShipKind Kind { get; private set; }
     public int Hull { get; private set; }
     public int HullMax { get; private set; }
     public int AmmoMax { get; private set; }
-    public int Gold { get; private set; }
+    /// <summary>Кошелёк компании: значение типа Gold с перегруженными операторами (ЛР 6).</summary>
+    public Gold Purse { get; private set; }
+
+    /// <summary>Число монет для интерфейса.</summary>
+    public int Gold => (int)Purse.Coins;
     public int Day { get; private set; } = 1;
     public int Provisions { get; private set; }
     public int PortIndex { get; private set; }
@@ -185,14 +191,14 @@ public partial class GameEngine
     public PortInfo CurrentPort => _ports[PortIndex];
     public IReadOnlyList<int> Cargo => _cargo;
     public IReadOnlyList<int> Stash => _stash;
-    public IReadOnlyList<JournalEntry> Journal => _journal;
+    public IReadOnlyList<JournalEntry> Journal => _journal.Entries.ToList();
 
     /// <summary>Сдвиг цены от одной тонны сделки. Галеон возит товар оптом, на нём рынок «просаживается» слабее.</summary>
     public double TonPressure => PressurePerTon * (Kind == ShipKind.Galleon ? GalleonImpact : 1.0);
     public static double GalleonImpact = 0.5;
 
     public int StashCapacity => StashBase[(int)Kind] + 5 * StashLevel;
-    public int StashUsed => _stash.Sum();
+    public int StashUsed => CargoMath.TotalTons(_stash);
     public int RepairCostPerHp => RepairPerHp[(int)Kind];
     public int DailyWage => WagePerDay[(int)Kind];
 
@@ -215,28 +221,18 @@ public partial class GameEngine
     // ---------- новая игра ----------
     public void StartNewGame(ShipKind kind, string shipName, string captainName, Difficulty level = Difficulty.Captain)
     {
-        Port home = _ports[0].Port;
+        Port home = _ports[0].Port;   // агрегация: порт существует и без корабля
         Kind = kind;
         Level = level;
         _skipCustoms = false;
-        switch (kind)
+        // Судно строится на верфи по образцу: глубокая копия модели под именем игрока.
+        Company = new TradingCompany($"Компания капитана {captainName}", BuildShip(kind, shipName));
+        (HullMax, AmmoMax) = kind switch
         {
-            case ShipKind.Sloop:
-                Ship = new TradeSloop(shipName, 30, home);
-                HullMax = 100;
-                AmmoMax = 0;
-                break;
-            case ShipKind.Frigate:
-                Ship = new NavyFrigate(shipName, 20, home, 6);
-                HullMax = 140;
-                AmmoMax = 6;
-                break;
-            default:
-                Ship = new Galleon(shipName, 40, home, 10);
-                HullMax = 180;
-                AmmoMax = 10;
-                break;
-        }
+            ShipKind.Sloop => (100, 0),
+            ShipKind.Frigate => (140, 6),
+            _ => (180, 10),
+        };
         Captain = new Captain(captainName, new PushOnTactic());
         Hull = HullMax;
         Array.Clear(_cargo);
@@ -248,7 +244,7 @@ public partial class GameEngine
         _tutorial = false;
         _journal.Clear();
         _events.Clear();
-        Gold = LevelGold(level);
+        Purse = new Gold(LevelGold(level));
         Day = 1;
         Provisions = StartProvisions;
         PortIndex = 0;
@@ -280,7 +276,10 @@ public partial class GameEngine
         NewNoise();
         SpawnWorldEvent();
         _nextEventDay = Day + _rng.Next(5, 9);
-        Note($"судно «{shipName}» отходит от причала порта {home.Name}");
+        ResetLedger();
+        // ЛР 6: перегрузка выбирается по типу переменной; ЛР 5: new GetKind() — раннее связывание.
+        Note(Ship is NavyFrigate frigate ? Operations.Salute(frigate) : Operations.Salute(Ship));
+        Note($"{KindOf(Ship)} «{shipName}» отходит от причала порта {home.Name}");
         RefreshOffers(0, true);
     }
 
@@ -366,7 +365,7 @@ public partial class GameEngine
             return Fail($"В порту {_ports[PortIndex].Port.Name} «{Goods[good].Name}» открыто не продают: товар запрещён");
         }
         int cost = QuoteBuy(good, tons);
-        if (Gold < cost)
+        if (Purse < new Gold(cost))
         {
             return Fail($"Не хватает золота: нужно {cost}");
         }
@@ -378,7 +377,7 @@ public partial class GameEngine
         {
             return Fail($"✗ CargoCapacityExceeded: {error.Message}");
         }
-        Gold -= cost;
+        Purse -= new Gold(cost);
         _cargo[good] += tons;
         _ask[PortIndex, good] = Math.Min(0.4, _ask[PortIndex, good] + TonPressure * tons);
         return Done($"куплено {tons} т «{Goods[good].Name}» за {cost}");
@@ -406,7 +405,7 @@ public partial class GameEngine
             _cargo[good] -= fromHold;
         }
         _stash[good] -= tons - fromHold;
-        Gold += income;
+        Purse += new Gold(income);
         Saturate(PortIndex, good, tons);
 
         bool banned = IsBannedHere(good);
@@ -494,11 +493,11 @@ public partial class GameEngine
         {
             return new ActionResult(false);
         }
-        if (Gold < ProvPrice * 5)
+        if (Purse < new Gold(ProvPrice) * 5)
         {
             return Fail("Не хватает золота");
         }
-        Gold -= ProvPrice * 5;
+        Purse -= new Gold(ProvPrice) * 5;
         Provisions += 5;
         _tutProvisions = true;
         return Done("закуплено 5 ед. провизии");
@@ -517,11 +516,11 @@ public partial class GameEngine
             return new ActionResult(false, "корпус цел");
         }
         int cost = amount * RepairCostPerHp;
-        if (Gold < cost)
+        if (Purse < new Gold(cost))
         {
             return Fail("Не хватает золота");
         }
-        Gold -= cost;
+        Purse -= new Gold(cost);
         Hull += amount;
         return Done($"ремонт: корпус +{amount}");
     }
@@ -540,12 +539,12 @@ public partial class GameEngine
             return new ActionResult(false, "погреба полны");
         }
         int want = Math.Min(AmmoBatch, free);
-        if (Gold < AmmoUnitPrice * want)
+        if (Purse < new Gold(AmmoUnitPrice) * want)
         {
             return Fail("Не хватает золота");
         }
         int added = armed.Resupply(want);   // через интерфейс
-        Gold -= AmmoUnitPrice * added;
+        Purse -= new Gold(AmmoUnitPrice) * added;
         return Done($"боезапас +{added} залпов");
     }
 
@@ -564,11 +563,11 @@ public partial class GameEngine
         {
             return Fail($"В порту {_ports[PortIndex].Port.Name} стража неподкупна");
         }
-        if (Gold < GuardsBribePrice)
+        if (Purse < new Gold(GuardsBribePrice))
         {
             return Fail("Не хватает золота");
         }
-        Gold -= GuardsBribePrice;
+        Purse -= new Gold(GuardsBribePrice);
         int drop = Math.Min(10, Suspicion);
         ChangeSuspicion(-drop);
         return Done($"страже подкинули {GuardsBribePrice} золота: подозрение −{drop}");
@@ -601,9 +600,12 @@ public partial class GameEngine
         }
         PortInfo target = _ports[destination];
 
+        // ЛР 3: using закроет запись о рейсе при любом выходе из метода.
+        using var log = new VoyageLog($"{CurrentPort.Port.Name} → {target.Port.Name}", _logbook.Add);
+
         try
         {
-            if (NeedsLighters(destination) && Gold < LighterFee)
+            if (NeedsLighters(destination) && Purse < new Gold(LighterFee))
             {
                 throw new PortTooShallowException(Ship.Name, Ship.Draft, target.Port.Name, target.Depth);
             }
@@ -620,11 +622,15 @@ public partial class GameEngine
         {
             return Fail($"✗ NotEnoughProvisions: {error.Message}");
         }
+        finally
+        {
+            log.Write($"день {Day}: проверки перед выходом выполнены");   // и после успеха, и после отказа
+        }
 
         Provisions -= days;
         if (NeedsLighters(destination))
         {
-            Gold -= LighterFee;
+            Purse -= new Gold(LighterFee);
             Note($"встали на рейде, шлюпки до берега: −{LighterFee}", NoteKind.Warn);
         }
         PortIndex = destination;
@@ -709,6 +715,9 @@ public partial class GameEngine
             string hint = $"груз −{min}…{max}%, корпус −{StormDamage(min, storm.Power)}…{worst}, суток +{expected.DaysLost}"
                           + (reefs ? ", можно налететь на рифы" : "")
                           + (worst >= Hull ? " — МОЖНО УТОНУТЬ" : "");
+            BaseShip trial = Ship.ShallowCopy();   // прикидка на копии: настоящий трюм не меняется
+            trial.UnloadCargo(trial.CurrentCargo * max / 100);
+            hint += $", в трюме останется не меньше {trial.CurrentCargo} т";
             options.Add(new StormOption(i, Captain.Tactic.Name, expected, hint));
         }
         return options;
@@ -780,8 +789,9 @@ public partial class GameEngine
             }
             if (EffectiveFirepower >= pirates.Strength)
             {
+                Note(Ship.UseSpecialAction(), NoteKind.Good);
                 int prize = 40 + pirates.Strength;
-                Gold += prize;
+                Purse += new Gold(prize);
                 if (pirates.Widow)
                 {
                     ChangeTrust(4, -10);
@@ -799,6 +809,10 @@ public partial class GameEngine
         {
             if (_rng.NextDouble() < pirates.EscapeChance)
             {
+                if (Ship is TradeSloop)
+                {
+                    Note(Ship.UseSpecialAction(), NoteKind.Good);
+                }
                 text = "ускользнули от пиратов без потерь";
                 Note(text, NoteKind.Good);
             }
@@ -810,30 +824,32 @@ public partial class GameEngine
         else if (action == PirateAction.Parley && CanParley(pirates))
         {
             ChangeTrust(4, 2);
-            text = "пираты узнали флаг «Вдовы» и пропустили вас без платы";
+            text = Describe(new LetterOfMarque("Вдова"));
             Note(text, NoteKind.Good);
         }
         else if (action == PirateAction.Barter && BarterValue() >= pirates.Ransom)
         {
             int need = pirates.Ransom;
             var given = new List<string>();
+            int tonsGiven = 0;
             foreach (int g in Enumerable.Range(0, GoodsCount).OrderByDescending(x => Goods[x].BasePrice))
             {
                 while (need > 0 && _cargo[g] > 0)
                 {
                     _cargo[g]--;
                     Ship.UnloadCargo(1);
+                    tonsGiven++;
                     need -= BarterUnit(g);
                     if (!given.Contains(Goods[g].Name)) given.Add(Goods[g].Name);
                 }
             }
-            text = $"откупились грузом ({string.Join(", ", given)}): пираты довольны";
+            text = Describe(new CargoPayment(JoinAll(given), tonsGiven, new Gold(pirates.Ransom / Math.Max(1, tonsGiven))));
             Note(text, NoteKind.Warn);
         }
-        else if (action == PirateAction.Pay && Gold >= pirates.Ransom)
+        else if (action == PirateAction.Pay && Purse >= new Gold(pirates.Ransom))
         {
-            Gold -= pirates.Ransom;
-            text = $"откупились от пиратов за {pirates.Ransom}";
+            Purse -= new Gold(pirates.Ransom);
+            text = Describe(new CashPayment(new Gold(pirates.Ransom)));
             Note(text, NoteKind.Warn);
         }
         else if (action == PirateAction.Pay)
@@ -994,7 +1010,7 @@ public partial class GameEngine
             case CustomsAction.PayFine:
             {
                 int fine = Math.Min(Gold, c.Fine);
-                Gold -= fine;
+                Purse -= new Gold(fine);
                 Seize(c);
                 ChangeMerchant(-CaughtPenalty);
                 ChangeSuspicion(20);
@@ -1005,11 +1021,11 @@ public partial class GameEngine
             }
             case CustomsAction.Bribe:
             {
-                if (Gold < c.BribeCost)
+                if (Purse < new Gold(c.BribeCost))
                 {
                     return Fail($"Не хватает золота на взятку: нужно {c.BribeCost}");
                 }
-                Gold -= c.BribeCost;
+                Purse -= new Gold(c.BribeCost);
                 if (_rng.NextDouble() < c.BribeChance)
                 {
                     ChangeSuspicion(5);
@@ -1019,7 +1035,7 @@ public partial class GameEngine
                 else
                 {
                     int fine = Math.Min(Gold, c.Fine);
-                    Gold -= fine;
+                    Purse -= new Gold(fine);
                     Seize(c);
                     ChangeMerchant(-CaughtPenalty);
                     ChangeSuspicion(25);
@@ -1048,7 +1064,7 @@ public partial class GameEngine
                 else
                 {
                     int fine = Math.Min(Gold, c.Fine * 2);
-                    Gold -= fine;
+                    Purse -= new Gold(fine);
                     Hull = Math.Max(0, Hull - 20);
                     Seize(c);
                     ChangeSuspicion(30);
@@ -1128,16 +1144,11 @@ public partial class GameEngine
     /// <summary>Тупик: нет груза на продажу, не хватает золота на провизию и дойти до ближайшего порта нечем.</summary>
     private bool IsStranded()
     {
-        if (Pending != null || Gold >= ProvPrice * 5 || _cargo.Sum() > 0 || _stash.Sum() > 0)
+        if (Pending != null || Purse >= new Gold(ProvPrice) * 5 || _cargo.Sum() > 0 || _stash.Sum() > 0)
         {
             return false;
         }
-        int nearest = int.MaxValue;
-        foreach (Route r in RoutesFromHere())
-        {
-            nearest = Math.Min(nearest, r.Days);
-        }
-        return Provisions < nearest;
+        return Provisions < RoutesFromHere().MinBy(route => route.Days)!.Days;
     }
 
     private void Finish(bool won, string text)
@@ -1184,7 +1195,7 @@ public partial class GameEngine
         int wages = Math.Min(Gold, DailyWage * days);
         if (wages > 0)
         {
-            Gold -= wages;
+            Purse -= new Gold(wages);
             Note($"жалованье команде: −{wages}");
         }
         ChangeSuspicion(-days);   // стража постепенно забывает
@@ -1228,11 +1239,7 @@ public partial class GameEngine
 
     private void Note(string text, NoteKind kind = NoteKind.Info)
     {
-        _journal.Add(new JournalEntry(Day, text, kind));
-        if (_journal.Count > 50)
-        {
-            _journal.RemoveAt(0);
-        }
+        _journal.Add(new JournalEntry(Day, text, kind));   // старые записи вытесняются сами
     }
 
     private ActionResult Done(string text, NoteKind kind = NoteKind.Info)
@@ -1253,7 +1260,7 @@ public partial class GameEngine
     {
         while (_cargo.Sum() > Ship.CurrentCargo)
         {
-            _cargo[Array.IndexOf(_cargo, _cargo.Max())]--;
+            _cargo[Enumerable.Range(0, GoodsCount).MaxBy(g => _cargo[g])]--;
         }
     }
 

@@ -34,10 +34,11 @@ public partial class GameEngine
         _bidDay[port, good] = Day;
     }
 
-    private int LegalTons => Enumerable.Range(0, GoodsCount).Where(g => !Goods[g].Contraband).Sum(g => _cargo[g]);
+    // ЛР 7: ReadOnlySpan — окно на первые три (законных) товара без копирования.
+    private int LegalTons => CargoMath.TotalTons(_cargo.AsSpan(0, LegalGoods));
 
     /// <summary>Доля трюма, занятая честным товаром: чем она больше, тем меньше ищут.</summary>
-    public double CoverShare => Ship == null ? 0 : LegalTons / (double)Ship.CargoCapacity;
+    public double CoverShare => Ship == null ? 0 : Statistics.FillPercent(LegalTons, Ship.CargoCapacity) / 100.0;   // ЛР 6: обобщённый метод
 
     /// <summary>Пошлина за тонну с учётом репутации торговца (скидка до 50%).</summary>
     public double DutyPerTon(int port) => DutyRate[port] * (1.0 - Math.Max(0, MerchantRep) / 200.0);
@@ -47,10 +48,15 @@ public partial class GameEngine
 
     private void PayDuty()
     {
-        int due = Math.Min(Gold, DutyDue(PortIndex));
+        string port = _ports[PortIndex].Port.Name;
+        Gold fee = _registry.Charge(port, Ship);          // начисляем по правилу из Func
+        Gold cash = fee < Purse ? fee : Purse;
+        int due = (int)_registry.Pay(port, new CashPayment(cash)).Coins;
+        _registry.Pay(port, new LetterOfMarque("портовый клерк"));   // чего нет в кошельке, клерк списывает
+        _registry.ForgetPaid();
         if (due > 0)
         {
-            Gold -= due;
+            Purse -= new Gold(due);
             Note($"портовая пошлина в {_ports[PortIndex].Port.Name}: −{due}", NoteKind.Warn);
         }
     }
@@ -64,7 +70,7 @@ public partial class GameEngine
             return;
         }
         int fee = Math.Min(Gold, 20 + Suspicion / 2);
-        Gold -= fee;
+        Purse -= new Gold(fee);
         ChangeSuspicion(-5);
         Note($"стража обыскала подозрительное судно, ничего не нашла, но взяла сбор {fee}", NoteKind.Warn);
     }

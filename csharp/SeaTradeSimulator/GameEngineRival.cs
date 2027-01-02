@@ -115,6 +115,7 @@ public partial class GameEngine
             "",
             "Расходы:",
             $"  жалованье {p.Wages}, пошлина {p.Duty}" + (p.Lighters > 0 ? $", шлюпки {p.Lighters}" : ""),
+            $"  всего {Statistics.Sum(new[] { new Gold(p.Wages), new Gold(p.Duty), new Gold(p.Lighters) })}",
             "Ожидаемый доход (примерно):",
             $"  груз на рынке {p.CargoValue}" + (p.ContractPay > 0 ? $", заказы {p.ContractPay}" : ""),
             "",

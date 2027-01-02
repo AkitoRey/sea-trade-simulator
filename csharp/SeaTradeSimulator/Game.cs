@@ -483,6 +483,10 @@ public class Game
     private void ShowReputation()
     {
         Ui.Clear();
+        foreach (string line in _game.Logbook.TakeLast(6))
+        {
+            Console.WriteLine(line);   // записи о последних рейсах
+        }
         string Level(int v) => v >= 60 ? "высокая" : v >= 20 ? "хорошая" : v > -20 ? "обычная" : "плохая";
         var rep = new List<string>
         {

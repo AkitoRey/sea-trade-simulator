@@ -35,6 +35,13 @@ public abstract class BaseShip : IComparable<BaseShip>
         InventoryNumber = NextInventoryNumber();
     }
 
+    /// <summary>Копирующий конструктор (ЛР 4).</summary>
+    protected BaseShip(BaseShip other, string name)
+        : this(name, other.CargoCapacity, new Port(other.HomePort.Name, other.HomePort.BansContraband))
+    {
+        CurrentCargo = other.CurrentCargo;
+    }
+
     // Раннее связывание: метод НЕ виртуальный. Наследники скрывают его словом new,
     // выбор версии делается при компиляции по типу переменной.
     public string GetKind() => "судно";
@@ -44,7 +51,14 @@ public abstract class BaseShip : IComparable<BaseShip>
         $"{Header()}, осадка {Draft}, груз {CurrentCargo}/{CargoCapacity}";
 
     public abstract int Draft { get; }
-    public abstract void UseSpecialAction();
+    /// <summary>Особое действие судна; возвращает его описание.</summary>
+    public abstract string UseSpecialAction();
+
+    /// <summary>Глубокая копия: у нового судна свой порт приписки и свой инвентарный номер.</summary>
+    public abstract BaseShip Clone(string name);
+
+    /// <summary>Поверхностная копия: порт приписки общий с оригиналом.</summary>
+    public BaseShip ShallowCopy() => (BaseShip)MemberwiseClone();
 
     protected string Header() => $"{Name} [порт {HomePort.Name}, №{InventoryNumber}]";
 

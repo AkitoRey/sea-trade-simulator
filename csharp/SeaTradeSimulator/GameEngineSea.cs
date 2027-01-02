@@ -56,7 +56,7 @@ public partial class GameEngine
                     new[]
                     {
                         new SeaOption("Помочь провизией", "−2 провизии, награда и репутация", Provisions >= 3),
-                        new SeaOption($"Выкупить его груз за {cost}", $"5 т «{Goods[_seaGood].Name}» по полцены", Gold >= cost && space),
+                        new SeaOption($"Выкупить его груз за {cost}", $"5 т «{Goods[_seaGood].Name}» по полцены", Purse >= new Gold(cost) && space),
                         new SeaOption("Пройти мимо", "репутация чуть упадёт"),
                     });
             }
@@ -65,8 +65,8 @@ public partial class GameEngine
                     "Старый рыбак машет рукой. У него свежая рыба и, по слухам, вести из всех портов.",
                     new[]
                     {
-                        new SeaOption("Купить слух", "15 золота", Gold >= 15),
-                        new SeaOption("Купить свежей рыбы", "12 золота: +3 провизии", Gold >= 12),
+                        new SeaOption("Купить слух", "15 золота", Purse >= new Gold(15)),
+                        new SeaOption("Купить свежей рыбы", "12 золота: +3 провизии", Purse >= new Gold(12)),
                         new SeaOption("Поболтать и уйти"),
                     });
             case "debris":
@@ -96,7 +96,7 @@ public partial class GameEngine
                     new[]
                     {
                         new SeaOption("Идти с караваном", "+1 сутки, следующий рейс без пиратов"),
-                        new SeaOption("Купить провизии", "28 золота: +4 провизии", Gold >= 28),
+                        new SeaOption("Купить провизии", "28 золота: +4 провизии", Purse >= new Gold(28)),
                         new SeaOption("Идти своим курсом"),
                     });
             default:
@@ -129,7 +129,7 @@ public partial class GameEngine
                 if (r < 0.5)
                 {
                     int gold = _rng.Next(50, 141);
-                    Gold += gold;
+                    Purse += new Gold(gold);
                     int g = _rng.Next(3), tons = Math.Min(_rng.Next(2, 5), Ship.CargoCapacity - Ship.CurrentCargo);
                     string extra = "";
                     if (tons > 0)
@@ -163,14 +163,14 @@ public partial class GameEngine
                 {
                     Provisions -= 2;
                     int pay = _rng.Next(40, 91);
-                    Gold += pay;
+                    Purse += new Gold(pay);
                     ChangeMerchant(4);
                     text = $"помогли торговцу: награда {pay}, репутация растёт";
                     kind = NoteKind.Good;
                 }
                 else if (option == 1)
                 {
-                    Gold -= _seaPrice * 5;
+                    Purse -= new Gold(_seaPrice * 5);
                     AddCargo(_seaGood, 5);
                     text = $"выкупили груз торговца: 5 т «{Goods[_seaGood].Name}» за {_seaPrice * 5}";
                     kind = NoteKind.Good;
@@ -186,13 +186,13 @@ public partial class GameEngine
             case "fisher":
                 if (option == 0)
                 {
-                    Gold -= 15;
+                    Purse -= new Gold(15);
                     text = "рыбак пошептал на ухо: " + FisherTip();
                     kind = NoteKind.Good;
                 }
                 else if (option == 1)
                 {
-                    Gold -= 12;
+                    Purse -= new Gold(12);
                     Provisions += 3;
                     text = "купили свежей рыбы: провизия +3";
                 }
@@ -216,7 +216,7 @@ public partial class GameEngine
                     else
                     {
                         int gold = _rng.Next(20, 51);
-                        Gold += gold;
+                        Purse += new Gold(gold);
                         text = $"места в трюме нет, зато в ящике нашлось {gold} золота";
                     }
                     kind = NoteKind.Good;
@@ -252,7 +252,7 @@ public partial class GameEngine
                 else if (i < 0.8)
                 {
                     int gold = _rng.Next(60, 151);
-                    Gold += gold;
+                    Purse += new Gold(gold);
                     text = $"нашли старый пиратский схрон: {gold} золота";
                     kind = NoteKind.Good;
                 }
@@ -278,7 +278,7 @@ public partial class GameEngine
                     else
                     {
                         int pay = _rng.Next(50, 101);
-                        Gold += pay;
+                        Purse += new Gold(pay);
                         ChangeMerchant(4);
                         text = $"спасли команду: награда {pay}, репутация растёт";
                         kind = NoteKind.Good;
@@ -318,12 +318,13 @@ public partial class GameEngine
                     ChangeSuspicion(-6);
                     ChangeMerchant(2);
                     _escorted = true;
+                    Note(EscortReport(), NoteKind.Good);
                     text = "присоединились к каравану (+1 сутки): в следующем рейсе пираты вас не тронут";
                     kind = NoteKind.Good;
                 }
                 else if (option == 1)
                 {
-                    Gold -= 28;
+                    Purse -= new Gold(28);
                     Provisions += 4;
                     text = "закупили у каравана провизии: +4";
                 }
@@ -398,7 +399,7 @@ public partial class GameEngine
         {
             new SeaOption("Принять досмотр", hold + ContrabandIn(_stash) == 0
                 ? "прятать нечего: подозрение спадёт" : "трюм проверят, тайник могут не найти"),
-            new SeaOption($"Дать взятку {_patrolBribe}", vera ? "не берут" : "могут и не взять", !vera && Gold >= _patrolBribe),
+            new SeaOption($"Дать взятку {_patrolBribe}", vera ? "не берут" : "могут и не взять", !vera && Purse >= new Gold(_patrolBribe)),
             new SeaOption("Уходить на всех парусах", $"шанс {(int)Math.Round(PatrolEscapeChance() * 100)}%, иначе обстрел"),
             new SeaOption("Выбросить груз за борт", $"потеряете {hold} т из трюма, улик не будет", hold > 0),
         });
@@ -411,7 +412,7 @@ public partial class GameEngine
         switch (option)
         {
             case 1:
-                Gold -= _patrolBribe;
+                Purse -= new Gold(_patrolBribe);
                 if (_rng.NextDouble() < 0.85 - 0.15 * Wanted)
                 {
                     ChangeSuspicion(4);
@@ -462,7 +463,7 @@ public partial class GameEngine
 
         int value = items.Sum(i => (int)Math.Round(MarketPrice(i.Good) * i.Tons));
         int fine = Math.Min(Gold, value * 30 * fineMultiplier / 100);
-        Gold -= fine;
+        Purse -= new Gold(fine);
         TakeAway(items);
         ChangeMerchant(-CaughtPenalty);
         ChangeSuspicion(15);
